@@ -6,10 +6,16 @@ import type {
   VizMode,
 } from '../types/telemetry';
 
-export const SHOWCASE_AUDIO_URL =
-  '/assets/aistudio/Generated_Audio_December_03__2026_-_1_36PM_4873a86b.wav';
+export const SHOWCASE_AUDIO_URL = '/assets/showcase-vo.mp3';
 
 export const SHOWCASE_DURATION_SEC = 88.3;
+
+export interface ShowcaseKpiBadge {
+  label: string;
+  value: string;
+  sublabel?: string;
+  tone?: 'cyan' | 'amber' | 'rose' | 'emerald';
+}
 
 export interface ShowcaseCue {
   id: string;
@@ -30,6 +36,7 @@ export interface ShowcaseCue {
   analyticsTab?: AnalyticsTab;
   showIntroCard?: boolean;
   showOutroCard?: boolean;
+  kpiHighlights?: ShowcaseKpiBadge[];
   camera?: CameraViewState;
   cameraDurationMs?: number;
 }
@@ -168,6 +175,10 @@ export const SHOWCASE_CUES: ShowcaseCue[] = [
     showControlDock: false,
     showAnalyticsLab: false,
     showIntroCard: true,
+    kpiHighlights: [
+      { label: 'Cakupan Spasial', value: '38 Prov · 514 Kab', sublabel: 'Batas resmi BIG/BPS', tone: 'cyan' },
+      { label: 'Rentang Waktu', value: '2022–2030', sublabel: 'Historis + Proyeksi', tone: 'amber' },
+    ],
     camera: { lng: 118.2, lat: -1.6, zoom: 4.2, pitch: 46, bearing: 4 },
     cameraDurationMs: 8500,
   },
@@ -207,6 +218,10 @@ export const SHOWCASE_CUES: ShowcaseCue[] = [
     selectedRegionCode: null,
     showControlDock: false,
     showAnalyticsLab: false,
+    kpiHighlights: [
+      { label: 'Cakupan DOB Papua', value: '4 Provinsi', sublabel: 'BPS 9300–9600', tone: 'cyan' },
+      { label: 'Papua Tengah (9400)', value: '142,8 Jt', sublabel: 'PDRB tinggi · Logistik 34,8', tone: 'amber' },
+    ],
     camera: { lng: 136.5, lat: -4.1, zoom: 5.35, pitch: 50, bearing: -12 },
     cameraDurationMs: 2000,
   },
@@ -225,6 +240,10 @@ export const SHOWCASE_CUES: ShowcaseCue[] = [
     selectedRegionCode: null,
     showControlDock: false,
     showAnalyticsLab: false,
+    kpiHighlights: [
+      { label: 'Granularitas', value: '514 Kab/Kota', sublabel: 'Kode BPS & Kemendagri', tone: 'cyan' },
+      { label: 'Median Nasional', value: '58,4 Jt Rp', sublabel: 'PDRB / Kapita 2025', tone: 'emerald' },
+    ],
     camera: { lng: 115.4, lat: -3.2, zoom: 4.85, pitch: 49, bearing: -4 },
     cameraDurationMs: 2600,
   },
@@ -245,6 +264,10 @@ export const SHOWCASE_CUES: ShowcaseCue[] = [
     selectedRegionCode: null,
     showControlDock: false,
     showAnalyticsLab: false,
+    kpiHighlights: [
+      { label: 'Sumbu Elevasi', value: 'PDRB / Kapita', sublabel: 'Tinggi balok 3D', tone: 'amber' },
+      { label: 'Sumbu Warna', value: 'Konektivitas', sublabel: 'Merah = Paradoks', tone: 'rose' },
+    ],
     camera: { lng: 118.2, lat: -1.8, zoom: 4.55, pitch: 52, bearing: 8 },
     cameraDurationMs: 2200,
   },
@@ -263,6 +286,10 @@ export const SHOWCASE_CUES: ShowcaseCue[] = [
     selectedRegionCode: null,
     showControlDock: false,
     showAnalyticsLab: false,
+    kpiHighlights: [
+      { label: 'Kalimantan Timur', value: '224,8 Jt', sublabel: 'PDRB #2 · Logistik 73,6', tone: 'amber' },
+      { label: 'Sulawesi Tengah', value: '126,4 Jt', sublabel: 'Hilirisasi Nikel · Logistik 54,8', tone: 'rose' },
+    ],
     camera: { lng: 121.0, lat: -1.2, zoom: 5.25, pitch: 55, bearing: 16 },
     cameraDurationMs: 2800,
   },
@@ -281,6 +308,10 @@ export const SHOWCASE_CUES: ShowcaseCue[] = [
     selectedRegionCode: null,
     showControlDock: false,
     showAnalyticsLab: false,
+    kpiHighlights: [
+      { label: 'Papua Tengah', value: 'IPM 60,4', sublabel: 'PDRB 142,8 Jt (Kesenjangan)', tone: 'rose' },
+      { label: 'Sulawesi Tengah', value: 'IPM 72,2', sublabel: 'Di bawah median klaster kaya', tone: 'amber' },
+    ],
     camera: { lng: 123.5, lat: -2.0, zoom: 4.95, pitch: 50, bearing: -8 },
     cameraDurationMs: 3600,
   },
@@ -301,6 +332,10 @@ export const SHOWCASE_CUES: ShowcaseCue[] = [
     selectedRegionCode: null,
     showControlDock: true,
     showAnalyticsLab: false,
+    kpiHighlights: [
+      { label: 'Lapisan Data', value: '2022–2025', sublabel: 'Realisasi Historis BPS', tone: 'cyan' },
+      { label: 'Fokus Indikator', value: 'PDRB / Kapita', sublabel: 'ADHB Juta Rupiah', tone: 'emerald' },
+    ],
     camera: { lng: 116.2, lat: -1.4, zoom: 4.18, pitch: 44, bearing: -4 },
     cameraDurationMs: 2000,
   },
@@ -393,6 +428,10 @@ export const SHOWCASE_CUES: ShowcaseCue[] = [
     selectedRegionCode: null,
     showControlDock: true,
     showAnalyticsLab: false,
+    kpiHighlights: [
+      { label: 'Lapisan Proyeksi', value: '2026–2030', sublabel: 'Trajektori pertumbuhan', tone: 'amber' },
+      { label: 'PDRB 2030', value: '+28,4% Med', sublabel: 'vs baseline 2025', tone: 'emerald' },
+    ],
     camera: { lng: 117.4, lat: -1.5, zoom: 4.26, pitch: 47, bearing: 2 },
     cameraDurationMs: 2800,
   },
@@ -410,6 +449,10 @@ export const SHOWCASE_CUES: ShowcaseCue[] = [
     selectedRegionCode: null,
     showControlDock: true,
     showAnalyticsLab: false,
+    kpiHighlights: [
+      { label: 'Proyeksi IPM 2030', value: '76,8 Poin', sublabel: 'Median 38 provinsi', tone: 'cyan' },
+      { label: 'Konvergensi SDM', value: '+2,6 Poin', sublabel: 'Akselerasi Kawasan Timur', tone: 'emerald' },
+    ],
   },
   {
     id: 'cue-04-proj-2030-logistik',
@@ -425,6 +468,10 @@ export const SHOWCASE_CUES: ShowcaseCue[] = [
     selectedRegionCode: null,
     showControlDock: true,
     showAnalyticsLab: false,
+    kpiHighlights: [
+      { label: 'Indeks Konektivitas', value: '2030 Proyeksi', sublabel: 'Koridor Tol Laut & IKN', tone: 'amber' },
+      { label: 'Target Integrasi', value: '38 Provinsi', sublabel: 'Penurunan disparitas', tone: 'cyan' },
+    ],
   },
 
   // 05: Flow Arc & Analytics Lab + Regional Drawer
@@ -443,6 +490,10 @@ export const SHOWCASE_CUES: ShowcaseCue[] = [
     selectedRegionCode: null,
     showControlDock: false,
     showAnalyticsLab: false,
+    kpiHighlights: [
+      { label: 'Koridor Aktif', value: '14 Rute', sublabel: 'Maritim · Logistik · Energi', tone: 'cyan' },
+      { label: 'Simpul Utama', value: 'JKT ↔ SBY ↔ MKS', sublabel: 'Tulang punggung Tol Laut', tone: 'emerald' },
+    ],
     camera: { lng: 117.8, lat: -2.4, zoom: 4.35, pitch: 51, bearing: -9 },
     cameraDurationMs: 2200,
   },
@@ -499,6 +550,9 @@ export const SHOWCASE_CUES: ShowcaseCue[] = [
     showControlDock: false,
     showAnalyticsLab: false,
     showOutroCard: false,
+    kpiHighlights: [
+      { label: 'Visi Spasial', value: 'Nusantara 2030', sublabel: 'Ruang · Konektivitas · Masa Depan', tone: 'amber' },
+    ],
     camera: { lng: 116.5, lat: -1.6, zoom: 4.12, pitch: 44, bearing: 5 },
     cameraDurationMs: 6500,
   },
@@ -551,4 +605,25 @@ export function formatTimecode(seconds: number): string {
   const mins = Math.floor(safe / 60);
   const secs = safe % 60;
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export function getAdjacentChapterTime(
+  currentSec: number,
+  direction: 'prev' | 'next',
+): number {
+  const active = getActiveShowcaseCue(currentSec);
+  const currentIdx = SHOWCASE_CHAPTER_MARKERS.findIndex(
+    (m) => m.chapterIndex === active.chapterIndex,
+  );
+  if (currentIdx === -1) return 0;
+  if (direction === 'next') {
+    const next = SHOWCASE_CHAPTER_MARKERS[Math.min(SHOWCASE_CHAPTER_MARKERS.length - 1, currentIdx + 1)];
+    return next.startSec;
+  }
+  const currentMarker = SHOWCASE_CHAPTER_MARKERS[currentIdx];
+  if (currentSec - currentMarker.startSec > 2.2) {
+    return currentMarker.startSec;
+  }
+  const prev = SHOWCASE_CHAPTER_MARKERS[Math.max(0, currentIdx - 1)];
+  return prev.startSec;
 }

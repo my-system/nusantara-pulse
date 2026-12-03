@@ -12,6 +12,7 @@ import type {
   RegionStats,
 } from '../types/telemetry';
 import { formatMetricValue } from '../data/indicators';
+import { valueToPerceptualRatio } from '../utils/colorScales';
 
 export function getMetricValue(
   record: RegionRecord,
@@ -118,6 +119,12 @@ export function getRegionRanking(
   const provinceRank =
     sameProvince.findIndex((item) => item.record.bpsCode === targetCode) + 1;
 
+  const sameIsland = sortedNational.filter(
+    (item) => item.record.islandGroup === target.islandGroup,
+  );
+  const islandRank =
+    sameIsland.findIndex((item) => item.record.bpsCode === targetCode) + 1;
+
   const nationalTotal = sortedNational.length;
   const percentile =
     nationalTotal <= 1
@@ -144,6 +151,8 @@ export function getRegionRanking(
     nationalTotal,
     provinceRank,
     provinceTotal: sameProvince.length,
+    islandRank,
+    islandTotal: sameIsland.length,
     percentile,
     zScore,
     outlierStatus,
@@ -160,6 +169,10 @@ export function generateAutoInsight(
   allRecords: RegionRecord[],
   year: number,
 ): string {
+  if (!Number.isFinite(ranking.value)) {
+    return `Data ${indicator.shortLabel} untuk ${record.name} pada tahun ${year} belum tersedia (N/A).`;
+  }
+
   const zSigned = `${ranking.zScore >= 0 ? '+' : ''}${ranking.zScore.toFixed(2)} SD`;
   const medianDiffPct =
     Math.abs(stats.median) > 1e-9
@@ -172,52 +185,84 @@ export function generateAutoInsight(
 
   const tierText =
     ranking.percentile >= 80
-      ? 'kelompok teratas nasional'
+      ? 'kuintil teratas nasional'
       : ranking.percentile >= 55
         ? 'paruh atas nasional'
         : ranking.percentile >= 30
           ? 'paruh bawah nasional'
           : 'kelompok prioritas akselerasi';
 
-  const sentence1 = `${record.name} menempati persentil ke-${ranking.percentile} (${tierText}) untuk ${indicator.shortLabel} pada ${year} dengan capaian ${formatMetricValue(ranking.value, indicator)} ${indicator.unit} (${zSigned}, ${diffDir} median nasional).`;
+  const sentence1 = `${record.name} menempati peringkat #${ranking.nationalRank}/${ranking.nationalTotal} (persentil ke-${ranking.percentile}, ${tierText}) untuk ${indicator.shortLabel} pada ${year} sebesar ${formatMetricValue(ranking.value, indicator)} ${indicator.unit} (${zSigned}; ${diffDir} median ${formatMetricValue(stats.median, indicator)}).`;
 
-  // Secondary cross-metric paradox check
-  const crossMetricId =
-    indicator.id === 'konektivitas' ? 'pdrb_per_kapita' : 'konektivitas';
-  const crossStats = computeRegionStats(allRecords, crossMetricId, year);
-  const crossVal = getMetricValue(record, crossMetricId, year);
-  const crossDiffPct =
-    Number.isFinite(crossVal) && Math.abs(crossStats.median) > 1e-9
-      ? ((crossVal - crossStats.median) / crossStats.median) * 100
-      : 0;
+  // Indicator-specific cross-check diagnostics (senior analyst lens)
+  const pickCross = (id: string) => ({
+    val: getMetricValue(record, id, year),
+    st: computeRegionStats(allRecords, id, year),
+  });
 
   let sentence2 = '';
-  if (indicator.id === 'pdrb_per_kapita' && ranking.value > stats.median && crossVal < crossStats.median) {
-    sentence2 = `Teridentifikasi pola paradoks kemakmuran: kapasitas PDRB melampaui median nasional, namun Indeks Konektivitas Logistik masih tertinggal ${Math.abs(crossDiffPct).toFixed(1)}% dari median.`;
-  } else if (indicator.id === 'pdrb_per_kapita' && ranking.value <= stats.median && crossVal > crossStats.median) {
-    sentence2 = `Infrastruktur konektivitas wilayah ini sudah ${Math.abs(crossDiffPct).toFixed(1)}% di atas median nasional, membuka ruang ekspansi nilai tambah ekonomi lokal.`;
-  } else if (crossMetricId === 'konektivitas') {
-    const connDir =
-      crossDiffPct >= 0
-        ? `unggul +${Math.abs(crossDiffPct).toFixed(1)}% di atas`
-        : `tertinggal -${Math.abs(crossDiffPct).toFixed(1)}% dari`;
-    sentence2 = `Dari sisi jaringan distribusi, Indeks Konektivitas Logistik berada ${connDir} median nasional (${crossVal.toFixed(1)} vs ${crossStats.median.toFixed(1)}).`;
+  if (indicator.id === 'pdrb_per_kapita') {
+    const conn = pickCross('konektivitas');
+    const ipm = pickCross('ipm');
+    const nonMigas = pickCross('pdrb_non_migas');
+    if (ranking.value > stats.median && conn.val < conn.st.median) {
+      sentence2 = `Terdeteksi paradoks kemakmuran: output PDRB tinggi tidak diimbangi Konektivitas Logistik (${conn.val.toFixed(1)} vs median ${conn.st.median.toFixed(1)}), dengan porsi non-migas ${nonMigas.val.toFixed(1)}% dan IPM ${ipm.val.toFixed(1)}.`;
+    } else if (ranking.value > stats.median && ipm.val < ipm.st.median) {
+      sentence2 = `Kapasitas ekonomi melampaui median, namun konversi ke kualitas SDM (IPM ${ipm.val.toFixed(1)} vs median ${ipm.st.median.toFixed(1)}) masih tertinggal—indikasi konsentrasi nilai tambah ekstraktif.`;
+    } else if (ranking.value <= stats.median && conn.val > conn.st.median) {
+      sentence2 = `Konektivitas logistik sudah melampaui median (${conn.val.toFixed(1)} vs ${conn.st.median.toFixed(1)}), menciptakan landasan kuat bagi hilirisasi dan ekspansi PDRB lokal.`;
+    } else {
+      sentence2 = `Struktur ekonomi ditopang porsi non-migas ${nonMigas.val.toFixed(1)}% dengan Indeks Konektivitas ${conn.val.toFixed(1)} dan IPM ${ipm.val.toFixed(1)}.`;
+    }
+  } else if (indicator.id === 'ipm') {
+    const pov = pickCross('kemiskinan');
+    const pdrb = pickCross('pdrb_per_kapita');
+    sentence2 =
+      ranking.value >= stats.median && pdrb.val < pdrb.st.median
+        ? `Efisiensi pembangunan manusia menonjol: IPM melampaui median meski PDRB per kapita masih di bawah median (${pdrb.val.toFixed(1)} Jt Rp), dengan tingkat kemiskinan ${pov.val.toFixed(2)}%.`
+        : `Kualitas SDM ini beriringan dengan tingkat kemiskinan ${pov.val.toFixed(2)}% (median ${pov.st.median.toFixed(2)}%) dan PDRB per kapita ${pdrb.val.toFixed(1)} Jt Rp.`;
+  } else if (indicator.id === 'kemiskinan') {
+    const spend = pickCross('pengeluaran_kapita');
+    const ipm = pickCross('ipm');
+    sentence2 =
+      ranking.value > stats.median
+        ? `Tekanan kemiskinan di atas median nasional berkorelasi dengan daya beli ${spend.val.toFixed(1)} Jt Rp/thn dan IPM ${ipm.val.toFixed(1)}, menandakan urgensi intervensi akses dasar & logistik.`
+        : `Pengendalian kemiskinan yang relatif rendah ditopang pengeluaran per kapita ${spend.val.toFixed(1)} Jt Rp/thn dan capaian IPM ${ipm.val.toFixed(1)}.`;
+  } else if (indicator.id === 'pdrb_non_migas') {
+    const pdrb = pickCross('pdrb_per_kapita');
+    sentence2 =
+      ranking.value < stats.median && pdrb.val > pdrb.st.median
+        ? `Ketergantungan komoditas ekstraktif tinggi: PDRB per kapita besar (${pdrb.val.toFixed(1)} Jt Rp) tetapi diversifikasi non-migas di bawah median, rawan fluktuasi harga global.`
+        : `Diversifikasi ekonomi non-migas berada pada ${ranking.value.toFixed(1)}% dengan dukungan PDRB per kapita ${pdrb.val.toFixed(1)} Jt Rp.`;
+  } else if (indicator.id === 'risiko_bencana') {
+    const conn = pickCross('konektivitas');
+    sentence2 =
+      ranking.value > stats.median
+        ? `Paparan risiko bencana di atas median menuntut redundansi rantai pasok, mengingat skor Konektivitas Logistik saat ini ${conn.val.toFixed(1)}.`
+        : `Profil risiko bencana lebih terkendali dibanding median nasional, mendukung stabilitas koridor logistik (skor ${conn.val.toFixed(1)}).`;
   } else {
-    const pdrbDir =
-      crossDiffPct >= 0
-        ? `+${Math.abs(crossDiffPct).toFixed(1)}% di atas`
-        : `-${Math.abs(crossDiffPct).toFixed(1)}% di bawah`;
-    sentence2 = `Secara paralel, PDRB per Kapita berada ${pdrbDir} median nasional (${crossVal.toFixed(1)} vs ${crossStats.median.toFixed(1)} Jt Rp).`;
+    const pdrb = pickCross('pdrb_per_kapita');
+    const pdrbDir = pdrb.val >= pdrb.st.median ? 'di atas' : 'di bawah';
+    sentence2 = `Secara paralel, kapasitas PDRB per Kapita berada ${pdrbDir} median nasional (${pdrb.val.toFixed(1)} vs ${pdrb.st.median.toFixed(1)} Jt Rp).`;
   }
+
+  // Regional benchmark (island group for province level, province for regency level — NEVER "#1 dari 1"!)
+  const peerClause =
+    record.level === 'province'
+      ? `peringkat #${ranking.islandRank} dari ${ranking.islandTotal} provinsi di koridor ${record.islandGroup}`
+      : `peringkat #${ranking.provinceRank} dari ${ranking.provinceTotal} kab/kota di ${record.provinceName}`;
 
   let sentence3 = '';
   if (ranking.outlierStatus === 'high-outlier') {
-    sentence3 = `Secara statistik IQR, wilayah ini terdeteksi sebagai pencilan atas (high-outlier > ${formatMetricValue(stats.upperFence, indicator)} ${indicator.unit}).`;
+    sentence3 = `Secara Tukey IQR, wilayah ini merupakan pencilan atas (> ${formatMetricValue(stats.upperFence, indicator)} ${indicator.unit}) dan menempati ${peerClause}.`;
   } else if (ranking.outlierStatus === 'low-outlier') {
-    sentence3 = `Secara statistik IQR, wilayah ini masuk kategori pencilan bawah (low-outlier < ${formatMetricValue(stats.lowerFence, indicator)} ${indicator.unit}) yang memerlukan intervensi terfokus.`;
+    sentence3 = `Secara Tukey IQR, wilayah ini terdeteksi sebagai pencilan bawah (< ${formatMetricValue(stats.lowerFence, indicator)} ${indicator.unit}) pada ${peerClause}.`;
   } else if (ranking.yoyPercent !== null) {
     const sign = ranking.yoyPercent >= 0 ? '+' : '';
-    sentence3 = `Tren tahunan ${year - 1}→${year} bergerak ${sign}${ranking.yoyPercent.toFixed(1)}% dengan posisi peringkat #${ranking.provinceRank} dari ${ranking.provinceTotal} wilayah di ${record.provinceName}.`;
+    const horizonTag = year >= 2026 ? 'proyeksi' : 'historis';
+    sentence3 = `Lintasan ${horizonTag} ${year - 1}→${year} bergerak ${sign}${ranking.yoyPercent.toFixed(1)}% pada ${peerClause}.`;
+  } else {
+    sentence3 = `Dalam kelompok geografisnya, wilayah ini berada di ${peerClause}.`;
   }
 
   return [sentence1, sentence2, sentence3].filter(Boolean).join(' ');
@@ -417,6 +462,22 @@ export function normalizeScore(
 ): number {
   if (!Number.isFinite(value) || max - min < 1e-9) return 50;
   const ratio = Math.min(1, Math.max(0, (value - min) / (max - min)));
+  const directed = polarity === 'higher-is-better' ? ratio : 1 - ratio;
+  return Math.round(directed * 100);
+}
+
+/**
+ * Outlier-resistant perceptual radar score (0-100) using IQR-damped scaling so extreme
+ * outliers like DKI Jakarta PDRB (342.6 Jt) do not flatten all other provinces on radar axes.
+ */
+export function normalizePerceptualScore(
+  value: number,
+  stats: RegionStats,
+  polarity: IndicatorPolarity,
+): number {
+  if (!Number.isFinite(value)) return 0;
+  const ratio = valueToPerceptualRatio(value, stats);
+  if (!Number.isFinite(ratio)) return 0;
   const directed = polarity === 'higher-is-better' ? ratio : 1 - ratio;
   return Math.round(directed * 100);
 }

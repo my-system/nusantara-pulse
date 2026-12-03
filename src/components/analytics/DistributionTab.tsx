@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { echarts } from '../../utils/echartsSetup';
 import { useTelemetryStore } from '../../store/useTelemetryStore';
 import { formatMetricValue, getIndicator } from '../../data/indicators';
 import { getRecordsByLevel } from '../../data/indonesiaGeo';
@@ -10,6 +9,7 @@ import {
   computeRegionStats,
 } from '../../engine/analyticsEngine';
 import type { QuadrantCode } from '../../types/telemetry';
+import { useEChartsInstance } from '../../hooks/useEChartsInstance';
 
 export function DistributionTab() {
   const spatialLevel = useTelemetryStore((s) => s.spatialLevel);
@@ -19,11 +19,16 @@ export function DistributionTab() {
   const scatterYMetricId = useTelemetryStore((s) => s.scatterYMetricId);
   const selectedRegionCode = useTelemetryStore((s) => s.selectedRegionCode);
   const activeQuadrantFilter = useTelemetryStore((s) => s.activeQuadrantFilter);
+  const activeDistributionBin = useTelemetryStore((s) => s.activeDistributionBin);
   const setActiveQuadrantFilter = useTelemetryStore(
     (s) => s.setActiveQuadrantFilter,
   );
+  const setActiveDistributionBin = useTelemetryStore(
+    (s) => s.setActiveDistributionBin,
+  );
 
   const histRef = useRef<HTMLDivElement | null>(null);
+  const chartRef = useEChartsInstance(histRef);
 
   const records = useMemo(() => getRecordsByLevel(spatialLevel), [spatialLevel]);
   const primaryInd = getIndicator(primaryMetricId);
@@ -54,11 +59,11 @@ export function DistributionTab() {
   );
 
   useEffect(() => {
-    if (!histRef.current) return;
-    const chart = echarts.init(histRef.current);
+    const chart = chartRef.current;
+    if (!chart || chart.isDisposed()) return;
 
     chart.setOption({
-      animationDuration: 300,
+      animationDuration: 260,
       grid: { left: 36, right: 14, top: 18, bottom: 26 },
       tooltip: {
         trigger: 'axis',
@@ -79,37 +84,77 @@ export function DistributionTab() {
       },
       series: [
         {
-          name: 'Jumlah Wilayah',
+          name: 'Jumlah Wilayah (klik filter peta)',
           type: 'bar',
           barWidth: '72%',
-          data: bins.map((b) => ({
-            value: b.count,
-            itemStyle: {
-              color: b.containsSelected ? '#F59E0B' : '#06B6D4',
-              borderRadius: [3, 3, 0, 0],
-              opacity: b.containsSelected ? 1 : 0.78,
-            },
-          })),
+          cursor: 'pointer',
+          data: bins.map((b) => {
+            const isBinSelected =
+              activeDistributionBin &&
+              Math.abs(activeDistributionBin.start - b.start) < 1e-6 &&
+              Math.abs(activeDistributionBin.end - b.end) < 1e-6;
+            return {
+              value: b.count,
+              itemStyle: {
+                color: isBinSelected
+                  ? '#10B981'
+                  : b.containsSelected
+                    ? '#F59E0B'
+                    : '#06B6D4',
+                borderRadius: [3, 3, 0, 0],
+                opacity:
+                  activeDistributionBin && !isBinSelected
+                    ? 0.35
+                    : b.containsSelected || isBinSelected
+                      ? 1
+                      : 0.82,
+              },
+            };
+          }),
         },
       ],
-    });
+    }, true);
 
-    const handleResize = () => chart.resize();
-    window.addEventListener('resize', handleResize);
-    return () => {
-      window.removeEventListener('resize', handleResize);
-      chart.dispose();
-    };
-  }, [bins]);
+    chart.off('click');
+    chart.on('click', (params) => {
+      const idx = params.dataIndex;
+      const clickedBin = bins[idx];
+      if (!clickedBin) return;
+      const isSame =
+        activeDistributionBin &&
+        Math.abs(activeDistributionBin.start - clickedBin.start) < 1e-6 &&
+        Math.abs(activeDistributionBin.end - clickedBin.end) < 1e-6;
+      setActiveDistributionBin(
+        isSame
+          ? null
+          : {
+              start: clickedBin.start,
+              end: clickedBin.end,
+              label: clickedBin.label,
+            },
+      );
+    });
+  }, [chartRef, bins, activeDistributionBin, setActiveDistributionBin]);
 
   return (
     <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-      {/* Left: Histogram */}
+      {/* Left: Clickable Histogram -> 2-way Linked to 3D Map */}
       <div className="lg:col-span-7">
         <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="font-medium text-slate-200">
-            Distribusi {primaryInd.shortLabel} ({activeYear})
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="font-medium text-slate-200">
+              Distribusi {primaryInd.shortLabel} ({activeYear})
+            </span>
+            {activeDistributionBin && (
+              <button
+                type="button"
+                onClick={() => setActiveDistributionBin(null)}
+                className="rounded border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300 hover:bg-emerald-500/25"
+              >
+                Bin {activeDistributionBin.label} ×
+              </button>
+            )}
+          </div>
           <span className="font-mono text-[11px] text-slate-400 tabular-nums">
             Mean {formatMetricValue(stats.mean, primaryInd)} · Med{' '}
             {formatMetricValue(stats.median, primaryInd)} · IQR{' '}

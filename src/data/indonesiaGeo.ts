@@ -1,9 +1,11 @@
 import type { RegionRecord, SpatialLevel } from '../types/telemetry';
 import { PROVINCES_DATA } from './provincesSeed';
 import { REGENCIES_DATA } from './regenciesSeed';
+import { bpsToKemendagriCode } from '../utils/kemendagriCodes';
 
 export interface RegionFeatureProperties {
   bpsCode: string;
+  kemendagriCode?: string;
   name: string;
   provinceCode: string;
   provinceName: string;
@@ -110,6 +112,7 @@ export function buildProceduralProvincesGeo(): RegionFeatureCollection {
       id: prov.bpsCode,
       properties: {
         bpsCode: prov.bpsCode,
+        kemendagriCode: bpsToKemendagriCode(prov.bpsCode),
         name: prov.name,
         provinceCode: prov.provinceCode,
         provinceName: prov.provinceName,
@@ -145,6 +148,7 @@ export function buildProceduralRegenciesGeo(): RegionFeatureCollection {
       id: reg.bpsCode,
       properties: {
         bpsCode: reg.bpsCode,
+        kemendagriCode: bpsToKemendagriCode(reg.bpsCode),
         name: reg.name,
         provinceCode: reg.provinceCode,
         provinceName: reg.provinceName,
@@ -217,8 +221,20 @@ export async function loadIndonesiaGeo(
       Array.isArray(data.features) &&
       data.features.length > 0
     ) {
-      geoCache[level] = data;
-      return data;
+      const enriched: RegionFeatureCollection = {
+        type: 'FeatureCollection',
+        features: data.features.map((f) => ({
+          ...f,
+          properties: {
+            ...f.properties,
+            kemendagriCode:
+              f.properties.kemendagriCode ??
+              bpsToKemendagriCode(f.properties.bpsCode),
+          },
+        })),
+      };
+      geoCache[level] = enriched;
+      return enriched;
     }
   } catch {
     // Graceful fallback to built-in silhouettes
@@ -227,8 +243,18 @@ export async function loadIndonesiaGeo(
   return getImmediateGeo(level);
 }
 
+const ENRICHED_PROVINCES: RegionRecord[] = PROVINCES_DATA.map((r) => ({
+  ...r,
+  kemendagriCode: r.kemendagriCode ?? bpsToKemendagriCode(r.bpsCode),
+}));
+
+const ENRICHED_REGENCIES: RegionRecord[] = REGENCIES_DATA.map((r) => ({
+  ...r,
+  kemendagriCode: r.kemendagriCode ?? bpsToKemendagriCode(r.bpsCode),
+}));
+
 export function getRecordsByLevel(level: SpatialLevel): RegionRecord[] {
-  return level === 'province' ? PROVINCES_DATA : REGENCIES_DATA;
+  return level === 'province' ? ENRICHED_PROVINCES : ENRICHED_REGENCIES;
 }
 
 export function findRecordByCode(
@@ -237,18 +263,18 @@ export function findRecordByCode(
 ): RegionRecord | undefined {
   if (preferredLevel === 'province') {
     return (
-      PROVINCES_DATA.find((r) => r.bpsCode === bpsCode) ??
-      REGENCIES_DATA.find((r) => r.bpsCode === bpsCode)
+      ENRICHED_PROVINCES.find((r) => r.bpsCode === bpsCode) ??
+      ENRICHED_REGENCIES.find((r) => r.bpsCode === bpsCode)
     );
   }
   if (preferredLevel === 'regency') {
     return (
-      REGENCIES_DATA.find((r) => r.bpsCode === bpsCode) ??
-      PROVINCES_DATA.find((r) => r.bpsCode === bpsCode)
+      ENRICHED_REGENCIES.find((r) => r.bpsCode === bpsCode) ??
+      ENRICHED_PROVINCES.find((r) => r.bpsCode === bpsCode)
     );
   }
   return (
-    PROVINCES_DATA.find((r) => r.bpsCode === bpsCode) ??
-    REGENCIES_DATA.find((r) => r.bpsCode === bpsCode)
+    ENRICHED_PROVINCES.find((r) => r.bpsCode === bpsCode) ??
+    ENRICHED_REGENCIES.find((r) => r.bpsCode === bpsCode)
   );
 }

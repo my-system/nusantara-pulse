@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, X } from 'lucide-react';
-import { echarts } from '../../utils/echartsSetup';
+import { Navigation, Plus, X } from 'lucide-react';
 import { useTelemetryStore } from '../../store/useTelemetryStore';
 import { formatMetricValue, getIndicator } from '../../data/indicators';
 import { getRecordsByLevel } from '../../data/indonesiaGeo';
 import {
   computeRegionStats,
   getMetricValue,
-  normalizeScore,
+  normalizePerceptualScore,
 } from '../../engine/analyticsEngine';
+import { useEChartsInstance } from '../../hooks/useEChartsInstance';
 
 const RADAR_METRIC_IDS = [
   'pdrb_per_kapita',
@@ -25,11 +25,15 @@ export function ComparePanel() {
   const spatialLevel = useTelemetryStore((s) => s.spatialLevel);
   const activeYear = useTelemetryStore((s) => s.activeYear);
   const compareRegionCodes = useTelemetryStore((s) => s.compareRegionCodes);
+  const hoveredRegionCode = useTelemetryStore((s) => s.hoveredRegionCode);
   const toggleCompareRegion = useTelemetryStore((s) => s.toggleCompareRegion);
   const removeCompareRegion = useTelemetryStore((s) => s.removeCompareRegion);
+  const setHoveredRegion = useTelemetryStore((s) => s.setHoveredRegion);
+  const selectRegion = useTelemetryStore((s) => s.selectRegion);
 
   const [addCode, setAddCode] = useState('');
   const radarRef = useRef<HTMLDivElement | null>(null);
+  const chartRef = useEChartsInstance(radarRef);
 
   const records = useMemo(() => getRecordsByLevel(spatialLevel), [spatialLevel]);
   const selectedRegions = useMemo(
@@ -48,13 +52,13 @@ export function ComparePanel() {
     return map;
   }, [records, activeYear]);
 
-  // Render ECharts Radar Chart (0-100 normalized across 6 core indicators)
+  // Render Outlier-Resistant Perceptual ECharts Radar Chart (0-100 across 6 core indicators)
   useEffect(() => {
-    if (!radarRef.current) return;
-    const chart = echarts.init(radarRef.current);
+    const chart = chartRef.current;
+    if (!chart || chart.isDisposed()) return;
 
     chart.setOption({
-      animationDuration: 300,
+      animationDuration: 280,
       tooltip: {
         trigger: 'item',
         backgroundColor: '#0B1120',
@@ -77,7 +81,7 @@ export function ComparePanel() {
         axisName: {
           color: '#94A3B8',
           fontSize: 10,
-          fontFamily: 'Inter',
+          fontFamily: 'Plus Jakarta Sans',
         },
         splitArea: { areaStyle: { color: ['rgba(15, 23, 42, 0.5)', 'rgba(15, 23, 42, 0.25)'] } },
         splitLine: { lineStyle: { color: '#1E293B' } },
@@ -88,30 +92,24 @@ export function ComparePanel() {
           type: 'radar',
           data: selectedRegions.map((reg, idx) => {
             const color = SERIES_COLORS[idx % SERIES_COLORS.length];
+            const isHovered = hoveredRegionCode === reg.bpsCode;
             return {
               name: reg.name,
               value: RADAR_METRIC_IDS.map((id) => {
                 const ind = getIndicator(id);
                 const st = metricStats[id];
                 const raw = getMetricValue(reg, id, activeYear);
-                return normalizeScore(raw, st.min, st.max, ind.polarity);
+                return normalizePerceptualScore(raw, st, ind.polarity);
               }),
-              lineStyle: { color, width: 2 },
+              lineStyle: { color, width: isHovered ? 3 : 2 },
               itemStyle: { color },
-              areaStyle: { color, opacity: 0.14 },
+              areaStyle: { color, opacity: isHovered ? 0.26 : 0.14 },
             };
           }),
         },
       ],
-    });
-
-    const handleResize = () => chart.resize();
-    window.addEventListener('resize', handleResize);
-    return () => {
-      window.removeEventListener('resize', handleResize);
-      chart.dispose();
-    };
-  }, [selectedRegions, metricStats, activeYear]);
+    }, true);
+  }, [chartRef, selectedRegions, metricStats, activeYear, hoveredRegionCode]);
 
   const availableToAdd = useMemo(
     () =>
@@ -129,36 +127,50 @@ export function ComparePanel() {
 
   return (
     <div className="space-y-2.5">
-      {/* Selected Region Chips & Add Control */}
+      {/* Selected Region Chips (2-way Linked: hover highlights map, click flies to region!) */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          {selectedRegions.map((reg, idx) => (
-            <div
-              key={reg.bpsCode}
-              className="flex items-center gap-1.5 rounded-md border border-slate-700/80 bg-slate-900/90 px-2.5 py-1 text-xs"
-            >
-              <span
-                className="h-2 w-2 rounded-full"
-                style={{ backgroundColor: SERIES_COLORS[idx % SERIES_COLORS.length] }}
-              />
-              <span className="max-w-[140px] truncate text-slate-100">
-                {reg.name}
-              </span>
-              <span className="font-mono text-[10px] text-slate-500">
-                {reg.bpsCode}
-              </span>
-              {selectedRegions.length > 2 && (
+          {selectedRegions.map((reg, idx) => {
+            const isHovered = hoveredRegionCode === reg.bpsCode;
+            return (
+              <div
+                key={reg.bpsCode}
+                onMouseEnter={() => setHoveredRegion(reg.bpsCode)}
+                onMouseLeave={() => setHoveredRegion(null)}
+                className={`flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors ${
+                  isHovered
+                    ? 'border-cyan-400/70 bg-cyan-500/15'
+                    : 'border-slate-700/80 bg-slate-900/90'
+                }`}
+              >
                 <button
                   type="button"
-                  onClick={() => removeCompareRegion(reg.bpsCode)}
-                  aria-label={`Hapus ${reg.name} dari perbandingan`}
-                  className="ml-0.5 text-slate-500 hover:text-rose-400"
+                  onClick={() => selectRegion(reg.bpsCode, true)}
+                  title={`Terbang ke ${reg.name} di peta 3D`}
+                  className="flex min-h-[28px] items-center gap-1.5 text-left"
                 >
-                  <X className="h-3.5 w-3.5" />
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-full"
+                    style={{ backgroundColor: SERIES_COLORS[idx % SERIES_COLORS.length] }}
+                  />
+                  <span className="max-w-[130px] truncate text-slate-100 hover:text-cyan-300">
+                    {reg.name}
+                  </span>
+                  <Navigation className="h-3 w-3 text-slate-500" />
                 </button>
-              )}
-            </div>
-          ))}
+                {selectedRegions.length > 2 && (
+                  <button
+                    type="button"
+                    onClick={() => removeCompareRegion(reg.bpsCode)}
+                    aria-label={`Hapus ${reg.name} dari perbandingan`}
+                    className="ml-0.5 text-slate-500 hover:text-rose-400"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
 
         {selectedRegions.length < 4 && (
@@ -167,7 +179,7 @@ export function ComparePanel() {
               aria-label="Tambah wilayah untuk dibandingkan"
               value={addCode}
               onChange={(e) => setAddCode(e.target.value)}
-              className="h-8 max-w-[190px] rounded-md border border-slate-700 bg-slate-900 px-2 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+              className="h-9 max-w-[190px] rounded-md border border-slate-700 bg-slate-900 px-2 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
             >
               <option value="">+ Tambah wilayah (maks 4)</option>
               {availableToAdd.map((r) => (
@@ -181,7 +193,7 @@ export function ComparePanel() {
               onClick={handleAddRegion}
               disabled={!addCode}
               aria-label="Konfirmasi tambah wilayah ke perbandingan"
-              className="inline-flex h-8 items-center gap-1 rounded-md bg-cyan-500 px-2.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex h-9 items-center gap-1 rounded-md bg-cyan-500 px-2.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Plus className="h-3.5 w-3.5" />
               Tambah
@@ -190,7 +202,7 @@ export function ComparePanel() {
         )}
       </div>
 
-      {/* Radar + Precision Table */}
+      {/* Radar (IQR-clamped perceptual) + Precision Table */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
         <div
           ref={radarRef}
@@ -204,13 +216,18 @@ export function ComparePanel() {
                 <th className="px-3 py-2 font-medium">Indikator ({activeYear})</th>
                 {selectedRegions.map((reg, idx) => (
                   <th key={reg.bpsCode} className="px-3 py-2 text-right font-medium">
-                    <span
+                    <button
+                      type="button"
+                      onClick={() => selectRegion(reg.bpsCode, true)}
+                      onMouseEnter={() => setHoveredRegion(reg.bpsCode)}
+                      onMouseLeave={() => setHoveredRegion(null)}
+                      className="hover:underline"
                       style={{
                         color: SERIES_COLORS[idx % SERIES_COLORS.length],
                       }}
                     >
                       {reg.name.replace(/^Kab\.\s|^Kota\s/, '')}
-                    </span>
+                    </button>
                   </th>
                 ))}
               </tr>
@@ -221,10 +238,13 @@ export function ComparePanel() {
                 const vals = selectedRegions.map((r) =>
                   getMetricValue(r, id, activeYear),
                 );
+                const finiteVals = vals.filter((v) => Number.isFinite(v));
                 const bestVal =
-                  ind.polarity === 'higher-is-better'
-                    ? Math.max(...vals)
-                    : Math.min(...vals);
+                  finiteVals.length === 0
+                    ? NaN
+                    : ind.polarity === 'higher-is-better'
+                      ? Math.max(...finiteVals)
+                      : Math.min(...finiteVals);
 
                 return (
                   <tr key={id} className="hover:bg-slate-900/50">
@@ -236,7 +256,10 @@ export function ComparePanel() {
                     </td>
                     {selectedRegions.map((r, idx) => {
                       const val = vals[idx];
-                      const isBest = Math.abs(val - bestVal) < 1e-6;
+                      const isBest =
+                        Number.isFinite(val) &&
+                        Number.isFinite(bestVal) &&
+                        Math.abs(val - bestVal) < 1e-6;
                       return (
                         <td
                           key={r.bpsCode}

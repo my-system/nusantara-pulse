@@ -55,7 +55,7 @@ export function TopTelemetryBar() {
   // Global keyboard shortcut: '/' or Cmd/Ctrl + K opens Quick Search
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (isStoryMode) return;
+      if (isStoryMode || isShowcaseMode) return;
       const target = e.target as HTMLElement | null;
       const isTyping =
         target &&
@@ -77,7 +77,7 @@ export function TopTelemetryBar() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isStoryMode, isSearchOpen, setSearchOpen]);
+  }, [isStoryMode, isShowcaseMode, isSearchOpen, setSearchOpen]);
 
   // Close search popover on outside click
   useEffect(() => {
@@ -115,6 +115,7 @@ export function TopTelemetryBar() {
         (r) =>
           r.name.toLowerCase().includes(q) ||
           r.bpsCode.includes(q) ||
+          (r.kemendagriCode?.toLowerCase().includes(q) ?? false) ||
           r.provinceName.toLowerCase().includes(q),
       )
       .slice(0, 10);
@@ -141,8 +142,9 @@ export function TopTelemetryBar() {
           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-cyan-500/40 bg-cyan-500/10 text-cyan-400">
             <Compass className="h-4 w-4" />
           </span>
-          <span className="truncate whitespace-nowrap text-xs font-semibold tracking-tight text-slate-100 sm:text-sm">
-            Nusantara Pulse{' '}
+          <span className="font-display truncate whitespace-nowrap text-xs font-semibold tracking-tight text-slate-100 sm:text-sm">
+            <span className="hidden min-[410px]:inline">Nusantara Pulse </span>
+            <span className="min-[410px]:hidden">Nusantara </span>
             <span className="font-mono text-cyan-400">3D</span>
           </span>
         </button>
@@ -183,13 +185,13 @@ export function TopTelemetryBar() {
             </div>
 
             {/* Active Indicator Selector */}
-            <label className="flex min-w-0 items-center gap-1.5">
+            <label className="flex min-w-0 shrink items-center gap-1.5">
               <span className="sr-only">Pilih indikator utama</span>
               <select
                 aria-label="Indikator utama"
                 value={primaryMetricId}
                 onChange={(e) => setPrimaryMetricId(e.target.value)}
-                className="h-9 max-w-[215px] truncate rounded-lg border border-slate-700/80 bg-slate-900/90 px-2.5 text-xs font-medium text-slate-100 focus:border-cyan-500 focus:outline-none"
+                className="h-9 w-[176px] truncate rounded-lg border border-slate-700/80 bg-slate-900/90 px-2.5 text-xs font-medium text-slate-100 focus:border-cyan-500 focus:outline-none xl:w-[215px]"
               >
                 {INDICATORS.map((ind) => (
                   <option key={ind.id} value={ind.id} className="bg-slate-950 text-slate-100">
@@ -199,11 +201,11 @@ export function TopTelemetryBar() {
               </select>
             </label>
 
-            {/* Year Selector (Synced with Active Historical / Projected Layer) */}
+            {/* Year Selector (Synced with Active Historical / Projected Layer; visible on xl+ where space is ample) */}
             <div
               role="group"
               aria-label="Tahun data"
-              className={`flex shrink-0 items-center rounded-lg border bg-slate-900/80 p-0.5 ${
+              className={`hidden shrink-0 items-center rounded-lg border bg-slate-900/80 p-0.5 xl:flex ${
                 timelineHorizon === 'projected'
                   ? 'border-amber-500/40'
                   : 'border-slate-700/80'

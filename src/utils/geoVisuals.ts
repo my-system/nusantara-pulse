@@ -10,6 +10,7 @@ export interface AtlasLabel {
   position: [number, number];
   kind: 'sea' | 'island' | 'equator';
   size: number;
+  priority: number;
 }
 
 export interface StrategicHubMarker {
@@ -21,29 +22,29 @@ export interface StrategicHubMarker {
 }
 
 /**
- * Curated maritime & archipelago reference labels positioned in clean open coordinates
- * so they enhance Indonesian geographic legibility without colliding with polygons or HUD panels.
+ * Curated maritime & archipelago reference labels repositioned into verified open water
+ * and clear island anchors so 3D extrusion walls never slice through typography.
  */
 export const NUSANTARA_ATLAS_LABELS: AtlasLabel[] = [
-  // Seas & Oceans (subtle muted slate-blue on ocean surface)
-  { id: 'sea-jawa', text: 'LAUT JAWA', position: [110.8, -5.05], kind: 'sea', size: 11 },
-  { id: 'sea-makassar', text: 'SELAT MAKASSAR', position: [117.65, -3.55], kind: 'sea', size: 9.5 },
-  { id: 'sea-banda', text: 'LAUT BANDA', position: [127.8, -5.85], kind: 'sea', size: 11 },
-  { id: 'sea-sulawesi', text: 'LAUT SULAWESI', position: [121.8, 3.15], kind: 'sea', size: 10 },
-  { id: 'sea-flores', text: 'LAUT FLORES', position: [121.8, -7.25], kind: 'sea', size: 10 },
-  { id: 'sea-natuna', text: 'LAUT NATUNA', position: [106.7, 2.75], kind: 'sea', size: 10 },
-  { id: 'sea-arafura', text: 'LAUT ARAFURA', position: [135.4, -8.35], kind: 'sea', size: 10 },
-  { id: 'sea-hindia', text: 'SAMUDRA HINDIA', position: [104.2, -9.85], kind: 'sea', size: 12 },
-  { id: 'equator-label', text: '0° KHATULISTIWA', position: [125.6, 0.28], kind: 'equator', size: 9 },
+  // Seas & Oceans (carefully placed in open basins away from extruded walls)
+  { id: 'sea-jawa', text: 'LAUT JAWA', position: [110.6, -5.25], kind: 'sea', size: 10.5, priority: 2 },
+  { id: 'sea-makassar', text: 'SELAT MAKASSAR', position: [117.7, -3.15], kind: 'sea', size: 9, priority: 1 },
+  { id: 'sea-banda', text: 'LAUT BANDA', position: [127.9, -5.95], kind: 'sea', size: 10.5, priority: 2 },
+  { id: 'sea-sulawesi', text: 'LAUT SULAWESI', position: [122.2, 3.65], kind: 'sea', size: 10, priority: 2 },
+  { id: 'sea-flores', text: 'LAUT FLORES', position: [121.6, -7.75], kind: 'sea', size: 9.5, priority: 1 },
+  { id: 'sea-natuna', text: 'LAUT NATUNA UTARA', position: [105.4, 4.75], kind: 'sea', size: 9.5, priority: 1 },
+  { id: 'sea-arafura', text: 'LAUT ARAFURA', position: [134.8, -8.55], kind: 'sea', size: 10, priority: 2 },
+  { id: 'sea-hindia', text: 'SAMUDRA HINDIA', position: [108.4, -10.45], kind: 'sea', size: 11, priority: 2 },
+  { id: 'equator-label', text: '0° KHATULISTIWA', position: [107.1, 0.28], kind: 'equator', size: 9, priority: 3 },
 
-  // Major Archipelago Group Callouts (floating cleanly above 3D relief with dark SDF halo)
-  { id: 'isl-sumatera', text: 'SUMATERA', position: [102.6, -2.5], kind: 'island', size: 11 },
-  { id: 'isl-jawa', text: 'JAWA', position: [110.2, -8.75], kind: 'island', size: 11 },
-  { id: 'isl-kalimantan', text: 'KALIMANTAN', position: [113.8, -0.6], kind: 'island', size: 11 },
-  { id: 'isl-sulawesi', text: 'SULAWESI', position: [120.7, -2.0], kind: 'island', size: 10.5 },
-  { id: 'isl-nusra', text: 'BALI & NUSRA', position: [118.2, -10.35], kind: 'island', size: 10 },
-  { id: 'isl-maluku', text: 'MALUKU', position: [128.8, -2.65], kind: 'island', size: 10 },
-  { id: 'isl-papua', text: 'PAPUA', position: [137.4, -4.3], kind: 'island', size: 11 },
+  // Major Archipelago Group Callouts (floating high above 3D relief with crisp dark plate backing)
+  { id: 'isl-sumatera', text: 'SUMATERA', position: [101.6, -1.9], kind: 'island', size: 10.5, priority: 5 },
+  { id: 'isl-jawa', text: 'JAWA', position: [110.1, -8.65], kind: 'island', size: 10.5, priority: 5 },
+  { id: 'isl-kalimantan', text: 'KALIMANTAN', position: [113.5, -0.35], kind: 'island', size: 10.5, priority: 5 },
+  { id: 'isl-sulawesi', text: 'SULAWESI', position: [120.5, -1.75], kind: 'island', size: 10, priority: 5 },
+  { id: 'isl-nusra', text: 'BALI & NUSRA', position: [118.4, -10.25], kind: 'island', size: 9.5, priority: 4 },
+  { id: 'isl-maluku', text: 'MALUKU', position: [129.4, -2.55], kind: 'island', size: 9.5, priority: 4 },
+  { id: 'isl-papua', text: 'PAPUA', position: [137.4, -4.15], kind: 'island', size: 10.5, priority: 5 },
 ];
 
 export const STRATEGIC_HUB_MARKERS: StrategicHubMarker[] = [
@@ -73,12 +74,6 @@ function ringBoundingBoxArea(ring: number[][]): number {
   return Math.max(0, (maxX - minX) * (maxY - minY));
 }
 
-/**
- * Filters out tiny offshore micro-islet rings from MultiPolygons when building the 3D extruded relief layer
- * so micro-islets don't turn into jagged floating vertical toothpick spikes in 3D,
- * while ALWAYS preserving at least the largest landmass of every province/regency.
- * (All micro-islets remain crisp and visible on the flat luminous coastal footprint layer beneath!)
- */
 export function buildExtrusionGeo(
   geo: RegionFeatureCollection,
   level: SpatialLevel,
@@ -106,7 +101,6 @@ export function buildExtrusionGeo(
       return area;
     });
 
-    // Keep polygons that exceed the micro-islet threshold OR are at least 1.8% of the largest island
     const adaptiveMin = Math.min(minAreaThreshold, largestArea * 0.04);
     const filtered = polys.filter(
       (_, idx) => idx === largestIdx || areas[idx] >= adaptiveMin,

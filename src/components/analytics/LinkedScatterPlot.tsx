@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { echarts } from '../../utils/echartsSetup';
 import { useTelemetryStore } from '../../store/useTelemetryStore';
 import { INDICATORS, formatMetricValue, getIndicator } from '../../data/indicators';
 import { getRecordsByLevel } from '../../data/indonesiaGeo';
@@ -8,7 +7,10 @@ import {
   classifyQuadrants,
   computeCorrelation,
 } from '../../engine/analyticsEngine';
+import { useEChartsInstance } from '../../hooks/useEChartsInstance';
 import type { QuadrantCode } from '../../types/telemetry';
+
+const QUADRANT_ORDER: QuadrantCode[] = ['HH', 'HL', 'LH', 'LL'];
 
 export function LinkedScatterPlot() {
   const spatialLevel = useTelemetryStore((s) => s.spatialLevel);
@@ -23,7 +25,10 @@ export function LinkedScatterPlot() {
   const selectRegion = useTelemetryStore((s) => s.selectRegion);
 
   const chartRef = useRef<HTMLDivElement | null>(null);
-  const instanceRef = useRef<ReturnType<typeof echarts.init> | null>(null);
+  const instanceRef = useEChartsInstance(chartRef);
+  const pointLookupRef = useRef<Map<string, { seriesIndex: number; dataIndex: number }>>(
+    new Map(),
+  );
 
   const records = useMemo(() => getRecordsByLevel(spatialLevel), [spatialLevel]);
   const indX = getIndicator(scatterXMetricId);
@@ -47,20 +52,7 @@ export function LinkedScatterPlot() {
     [records, scatterXMetricId, scatterYMetricId, activeYear, indX.polarity, indY.polarity],
   );
 
-  useEffect(() => {
-    if (!chartRef.current) return;
-    const chart = echarts.init(chartRef.current);
-    instanceRef.current = chart;
-
-    const handleResize = () => chart.resize();
-    window.addEventListener('resize', handleResize);
-    return () => {
-      window.removeEventListener('resize', handleResize);
-      chart.dispose();
-      instanceRef.current = null;
-    };
-  }, []);
-
+  // Full option update ONLY when data, axes, or selection change (never on map hover!)
   useEffect(() => {
     const chart = instanceRef.current;
     if (!chart) return;
@@ -70,33 +62,45 @@ export function LinkedScatterPlot() {
       Array<{
         value: [number, number];
         bpsCode: string;
+        kemendagriCode?: string;
         name: string;
         provinceName: string;
         symbolSize: number;
       }>
     > = { HH: [], HL: [], LH: [], LL: [] };
 
+    const lookup = new Map<string, { seriesIndex: number; dataIndex: number }>();
+
     for (const pt of classification.points) {
       const isSelected = pt.record.bpsCode === selectedRegionCode;
-      const isHovered = pt.record.bpsCode === hoveredRegionCode;
+      const seriesIndex = QUADRANT_ORDER.indexOf(pt.quadrant);
+      const dataIndex = grouped[pt.quadrant].length;
+      lookup.set(pt.record.bpsCode, { seriesIndex, dataIndex });
+
       grouped[pt.quadrant].push({
         value: [pt.x, pt.y],
         bpsCode: pt.record.bpsCode,
+        kemendagriCode: pt.record.kemendagriCode,
         name: pt.record.name,
         provinceName: pt.record.provinceName,
-        symbolSize: isSelected ? 13 : isHovered ? 11 : spatialLevel === 'province' ? 9 : 6,
+        symbolSize: isSelected ? 13 : spatialLevel === 'province' ? 9 : 6,
       });
     }
 
-    const xVals = classification.points.map((p) => p.x);
-    const minX = Math.min(...xVals);
-    const maxX = Math.max(...xVals);
-    const regLineData = [
-      [minX, correlation.slope * minX + correlation.intercept],
-      [maxX, correlation.slope * maxX + correlation.intercept],
-    ];
+    pointLookupRef.current = lookup;
 
-    const series = (['HH', 'HL', 'LH', 'LL'] as QuadrantCode[]).map((q) => ({
+    const xVals = classification.points.map((p) => p.x);
+    const hasPoints = xVals.length > 0;
+    const minX = hasPoints ? Math.min(...xVals) : 0;
+    const maxX = hasPoints ? Math.max(...xVals) : 1;
+    const regLineData = hasPoints
+      ? [
+          [minX, correlation.slope * minX + correlation.intercept],
+          [maxX, correlation.slope * maxX + correlation.intercept],
+        ]
+      : [];
+
+    const series = QUADRANT_ORDER.map((q) => ({
       name: QUADRANT_META[q].name,
       type: 'scatter' as const,
       data: grouped[q],
@@ -107,8 +111,8 @@ export function LinkedScatterPlot() {
         borderWidth: 0.8,
       },
       emphasis: {
-        scale: 1.45,
-        itemStyle: { borderColor: '#FFFFFF', borderWidth: 1.5, opacity: 1 },
+        scale: 1.65,
+        itemStyle: { borderColor: '#FFFFFF', borderWidth: 2, opacity: 1 },
       },
       markLine:
         q === 'HH'
@@ -132,21 +136,27 @@ export function LinkedScatterPlot() {
 
     chart.setOption(
       {
-        animationDuration: 280,
+        animationDuration: 260,
         grid: { left: 50, right: 20, top: 18, bottom: 32 },
         tooltip: {
           trigger: 'item',
           backgroundColor: '#0B1120',
           borderColor: '#334155',
-          textStyle: { color: '#E2E8F0', fontSize: 11, fontFamily: 'Inter' },
+          textStyle: { color: '#E2E8F0', fontSize: 11, fontFamily: 'Plus Jakarta Sans' },
           formatter: (params: {
-            data?: { bpsCode?: string; name?: string; value?: [number, number] };
+            data?: {
+              bpsCode?: string;
+              kemendagriCode?: string;
+              name?: string;
+              value?: [number, number];
+            };
             seriesName?: string;
           }) => {
             const d = params.data;
             if (!d?.name || !d.value) return '';
+            const kem = d.kemendagriCode ? ` · Kem ${d.kemendagriCode}` : '';
             return `
-              <div style="font-family:JetBrains Mono,monospace;font-size:10px;color:#22D3EE">BPS ${d.bpsCode} · ${params.seriesName}</div>
+              <div style="font-family:JetBrains Mono,monospace;font-size:10px;color:#22D3EE">BPS ${d.bpsCode}${kem} · ${params.seriesName}</div>
               <div style="font-weight:600;margin:2px 0 4px;color:#F8FAFC">${d.name}</div>
               <div style="font-family:JetBrains Mono,monospace;font-size:11px;color:#CBD5E1">
                 ${indX.shortLabel}: ${formatMetricValue(d.value[0], indX)} ${indX.unit}<br/>
@@ -204,16 +214,34 @@ export function LinkedScatterPlot() {
       if (d?.bpsCode) selectRegion(d.bpsCode, true);
     });
   }, [
+    instanceRef,
     classification,
     correlation,
     indX,
     indY,
     selectedRegionCode,
-    hoveredRegionCode,
     spatialLevel,
     setHoveredRegion,
     selectRegion,
   ]);
+
+  // Sub-millisecond hover brushing via ECharts dispatchAction (zero setOption rebuild!)
+  useEffect(() => {
+    const chart = instanceRef.current;
+    if (!chart) return;
+
+    chart.dispatchAction({ type: 'downplay', seriesIndex: [0, 1, 2, 3] });
+    if (!hoveredRegionCode) return;
+
+    const target = pointLookupRef.current.get(hoveredRegionCode);
+    if (target) {
+      chart.dispatchAction({
+        type: 'highlight',
+        seriesIndex: target.seriesIndex,
+        dataIndex: target.dataIndex,
+      });
+    }
+  }, [instanceRef, hoveredRegionCode]);
 
   return (
     <div className="flex h-full flex-col gap-2.5">
@@ -226,7 +254,7 @@ export function LinkedScatterPlot() {
               aria-label="Pilih metrik sumbu X"
               value={scatterXMetricId}
               onChange={(e) => setScatterXMetricId(e.target.value)}
-              className="h-8 rounded-md border border-slate-700 bg-slate-900 px-2 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+              className="min-h-[44px] rounded-md border border-slate-700 bg-slate-900 px-2 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none md:min-h-[32px]"
             >
               {INDICATORS.map((ind) => (
                 <option key={ind.id} value={ind.id} className="bg-slate-950">
@@ -242,7 +270,7 @@ export function LinkedScatterPlot() {
               aria-label="Pilih metrik sumbu Y"
               value={scatterYMetricId}
               onChange={(e) => setScatterYMetricId(e.target.value)}
-              className="h-8 rounded-md border border-slate-700 bg-slate-900 px-2 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+              className="min-h-[44px] rounded-md border border-slate-700 bg-slate-900 px-2 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none md:min-h-[32px]"
             >
               {INDICATORS.map((ind) => (
                 <option key={ind.id} value={ind.id} className="bg-slate-950">

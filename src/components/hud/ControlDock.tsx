@@ -32,23 +32,37 @@ const ARC_FILTERS: { id: ArcCategory | 'all'; label: string }[] = [
   { id: 'energi', label: 'Energi' },
 ];
 
+const SCALE_MODES: {
+  id: 'standard' | 'diverging' | 'colorblind';
+  label: string;
+  hint: string;
+}[] = [
+  { id: 'standard', label: 'Standar', hint: 'Skala perseptual' },
+  { id: 'diverging', label: 'Diverging Δ', hint: 'Berpusat median' },
+  { id: 'colorblind', label: 'Okabe-Ito', hint: 'Ramah buta warna' },
+];
+
 export function ControlDock() {
   const spatialLevel = useTelemetryStore((s) => s.spatialLevel);
   const vizMode = useTelemetryStore((s) => s.vizMode);
+  const colorScaleMode = useTelemetryStore((s) => s.colorScaleMode);
   const primaryMetricId = useTelemetryStore((s) => s.primaryMetricId);
   const secondaryMetricId = useTelemetryStore((s) => s.secondaryMetricId);
   const arcCategoryFilter = useTelemetryStore((s) => s.arcCategoryFilter);
   const activeQuadrantFilter = useTelemetryStore((s) => s.activeQuadrantFilter);
+  const activeDistributionBin = useTelemetryStore((s) => s.activeDistributionBin);
   const isStoryMode = useTelemetryStore((s) => s.isStoryMode);
   const isShowcaseMode = useTelemetryStore((s) => s.isShowcaseMode);
   const showcaseShowDock = useTelemetryStore((s) => s.showcaseShowDock);
 
   const setSpatialLevel = useTelemetryStore((s) => s.setSpatialLevel);
   const setVizMode = useTelemetryStore((s) => s.setVizMode);
+  const setColorScaleMode = useTelemetryStore((s) => s.setColorScaleMode);
   const setPrimaryMetricId = useTelemetryStore((s) => s.setPrimaryMetricId);
   const setSecondaryMetricId = useTelemetryStore((s) => s.setSecondaryMetricId);
   const setArcCategoryFilter = useTelemetryStore((s) => s.setArcCategoryFilter);
   const setActiveQuadrantFilter = useTelemetryStore((s) => s.setActiveQuadrantFilter);
+  const setActiveDistributionBin = useTelemetryStore((s) => s.setActiveDistributionBin);
 
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -58,7 +72,7 @@ export function ControlDock() {
 
   const dockContent = (
     <div className="space-y-3.5">
-      {/* Mobile-only Spatial Level, Metric, and Year controls */}
+      {/* Mobile-only Spatial Level & Metric controls */}
       <div className="space-y-2.5 border-b border-slate-800/80 pb-3 lg:hidden">
         <div className="grid grid-cols-2 gap-1.5">
           <button
@@ -144,6 +158,44 @@ export function ControlDock() {
         </div>
       </div>
 
+      {/* Color Scale Mode Selector (Sequential / Diverging / Colorblind-Safe) */}
+      {vizMode !== 'bivariate' && (
+        <div className="border-t border-slate-800/80 pt-2.5">
+          <div className="mb-1.5 flex items-center justify-between">
+            <span className="text-[11px] font-medium text-slate-300">
+              Skala Warna
+            </span>
+            <span className="font-mono text-[9px] text-slate-500">
+              {SCALE_MODES.find((m) => m.id === colorScaleMode)?.hint}
+            </span>
+          </div>
+          <div
+            role="group"
+            aria-label="Pilih mode skala warna peta"
+            className="grid grid-cols-3 gap-1 rounded-lg border border-slate-800 bg-slate-950/75 p-0.5"
+          >
+            {SCALE_MODES.map((mode) => {
+              const active = colorScaleMode === mode.id;
+              return (
+                <button
+                  key={mode.id}
+                  type="button"
+                  onClick={() => setColorScaleMode(mode.id)}
+                  aria-pressed={active}
+                  className={`min-h-[44px] rounded-md px-1.5 font-mono text-[10px] font-medium transition-colors md:min-h-[28px] ${
+                    active
+                      ? 'bg-cyan-500/20 text-cyan-200'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {mode.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Historical vs Projected Timeline Slider */}
       <TimelineSlider />
 
@@ -161,7 +213,7 @@ export function ControlDock() {
               aria-label="Metrik tinggi balok 3D"
               value={primaryMetricId}
               onChange={(e) => setPrimaryMetricId(e.target.value)}
-              className="h-9 w-full rounded-lg border border-slate-700 bg-slate-900/90 px-2 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+              className="h-11 w-full rounded-lg border border-slate-700 bg-slate-900/90 px-2 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none md:h-9"
             >
               {INDICATORS.map((ind) => (
                 <option key={ind.id} value={ind.id} className="bg-slate-950">
@@ -178,7 +230,7 @@ export function ControlDock() {
               aria-label="Metrik warna poligon bivariat"
               value={secondaryMetricId}
               onChange={(e) => setSecondaryMetricId(e.target.value)}
-              className="h-9 w-full rounded-lg border border-slate-700 bg-slate-900/90 px-2 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+              className="h-11 w-full rounded-lg border border-slate-700 bg-slate-900/90 px-2 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none md:h-9"
             >
               {INDICATORS.map((ind) => (
                 <option key={ind.id} value={ind.id} className="bg-slate-950">
@@ -203,7 +255,7 @@ export function ControlDock() {
                 type="button"
                 onClick={() => setArcCategoryFilter(cat.id)}
                 aria-pressed={arcCategoryFilter === cat.id}
-                className={`min-h-[36px] rounded-md border px-2 text-xs font-medium transition-colors ${
+                className={`min-h-[44px] rounded-md border px-2 text-xs font-medium transition-colors md:min-h-[34px] ${
                   arcCategoryFilter === cat.id
                     ? 'border-amber-500/60 bg-amber-500/15 text-amber-300'
                     : 'border-slate-800 bg-slate-900/70 text-slate-400 hover:text-slate-200'
@@ -216,14 +268,28 @@ export function ControlDock() {
         </div>
       )}
 
-      {/* Active Quadrant Filter Banner */}
+      {/* Active Quadrant or Histogram Bin Filter Banners */}
       {activeQuadrantFilter && (
         <div className="flex items-center justify-between rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-2 text-xs text-emerald-200">
           <span>Filter Kuadran: {activeQuadrantFilter}</span>
           <button
             type="button"
             onClick={() => setActiveQuadrantFilter(null)}
-            className="font-mono text-[11px] text-emerald-300 underline hover:text-white"
+            className="min-h-[32px] px-1 font-mono text-[11px] text-emerald-300 underline hover:text-white"
+          >
+            Reset
+          </button>
+        </div>
+      )}
+      {activeDistributionBin && (
+        <div className="flex items-center justify-between rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-2 text-xs text-cyan-200">
+          <span className="truncate font-mono text-[11px]">
+            Bin: {activeDistributionBin.label}
+          </span>
+          <button
+            type="button"
+            onClick={() => setActiveDistributionBin(null)}
+            className="min-h-[32px] shrink-0 px-1 font-mono text-[11px] text-cyan-300 underline hover:text-white"
           >
             Reset
           </button>
@@ -234,13 +300,13 @@ export function ControlDock() {
 
   return (
     <>
-      {/* Desktop Floating Left Control Dock (sized to sit cleanly above InteractiveMapLegend) */}
+      {/* Desktop Floating Left Control Dock */}
       <aside
         aria-label="Kontrol Visualisasi Peta"
-        className={`hud-panel fixed left-3 top-[74px] z-20 hidden w-[284px] overflow-y-auto rounded-xl p-3.5 md:block ${
+        className={`hud-panel fixed left-3 top-[72px] z-20 hidden w-[284px] overflow-y-auto overscroll-contain rounded-xl p-3 md:block ${
           isShowcaseMode
             ? 'max-h-[calc(100dvh-224px)]'
-            : 'max-h-[calc(100dvh-404px)]'
+            : 'max-h-[calc(100dvh-372px)]'
         }`}
       >
         {dockContent}
@@ -260,25 +326,34 @@ export function ControlDock() {
         </button>
       </div>
 
-      {/* Mobile Collapsible Control Panel */}
+      {/* Mobile Collapsible Control Sheet with backdrop & scroll isolation */}
       {mobileOpen && (
-        <div className="fixed inset-x-2.5 top-[118px] z-30 max-h-[68dvh] overflow-y-auto md:hidden">
-          <div className="hud-panel rounded-xl p-4 shadow-2xl">
-            <div className="mb-3 flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-100">
+        <div className="fixed inset-0 z-40 md:hidden">
+          <button
+            type="button"
+            aria-label="Tutup panel kontrol"
+            onClick={() => setMobileOpen(false)}
+            className="absolute inset-0 bg-slate-950/65 backdrop-blur-[2px]"
+          />
+          <aside
+            aria-label="Pengaturan Layer dan Metrik Mobile"
+            className="hud-panel safe-bottom absolute inset-x-2.5 top-[68px] max-h-[calc(100dvh-84px)] overflow-y-auto overscroll-contain touch-pan-y rounded-xl p-4 shadow-2xl"
+          >
+            <div className="mb-3 flex items-center justify-between border-b border-slate-800/80 pb-2">
+              <span className="font-display text-xs font-semibold text-slate-100">
                 Pengaturan Layer & Metrik
               </span>
               <button
                 type="button"
                 onClick={() => setMobileOpen(false)}
                 aria-label="Tutup panel kontrol"
-                className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+                className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-slate-100"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
             {dockContent}
-          </div>
+          </aside>
         </div>
       )}
     </>

@@ -4,6 +4,8 @@ export type SpatialLevel = 'province' | 'regency';
 
 export type DataLayerHorizon = 'historical' | 'projected';
 
+export type ColorScaleMode = 'standard' | 'diverging' | 'colorblind';
+
 export type IslandGroup =
   | 'Sumatera'
   | 'Jawa'
@@ -34,6 +36,7 @@ export interface IndicatorDefinition {
 
 export interface RegionRecord {
   bpsCode: string;
+  kemendagriCode?: string;
   name: string;
   provinceCode: string;
   provinceName: string;
@@ -103,6 +106,8 @@ export interface RegionRanking {
   nationalTotal: number;
   provinceRank: number;
   provinceTotal: number;
+  islandRank: number;
+  islandTotal: number;
   percentile: number; // 0-100 (100 = terbaik sesuai polaritas)
   zScore: number;
   outlierStatus: OutlierStatus;
@@ -141,6 +146,12 @@ export interface HistogramBin {
   label: string;
   count: number;
   containsSelected: boolean;
+}
+
+export interface DistributionBinFilter {
+  start: number;
+  end: number;
+  label: string;
 }
 
 export type AnalyticsTab = 'scatter' | 'distribution' | 'compare';

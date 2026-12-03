@@ -205,15 +205,31 @@ export function MethodologyModal() {
 
                 <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
                   <h3 className="text-xs font-semibold text-cyan-300">
-                    4. Normalisasi Radar Compare (0–100)
+                    4. Normalisasi Perseptual Radar (Tahan Outlier)
                   </h3>
                   <p className="mt-1.5 font-mono text-[11px] text-slate-200">
-                    Skor = ((x − min) / (max − min)) × 100
+                    Skor = clamp((f(x) − f(min)) / (f(P98) − f(min)), 0, 1) × 100
                   </p>
                   <p className="mt-1.5 text-[11px] text-slate-400">
-                    Untuk indikator berpolaritas rendah-lebih-baik (Kemiskinan &
-                    Risiko Bencana), skor dibalik (100 − skor) agar area radar
-                    yang lebih luas selalu berarti performa lebih baik.
+                    Menggunakan kompresi <code className="text-slate-200">log1p</code>{' '}
+                    (untuk PDRB & Kepadatan) dengan batas P98 agar outlier ekstrem
+                    tidak memipihkan perbandingan wilayah lain. Indikator
+                    rendah-lebih-baik otomatis dibalik (100 − skor).
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 md:col-span-2">
+                  <h3 className="text-xs font-semibold text-cyan-300">
+                    5. Skala Kartografi Sequential, Diverging (Δ Median), Okabe-Ito & Matriks Bivariat 3×3
+                  </h3>
+                  <p className="mt-1.5 text-[11px] text-slate-400">
+                    Mendukung palet Sequential (P02–P98), Diverging terpusat di
+                    Median Nasional (defisit Rose ↔ netral Slate ↔ surplus Emerald),
+                    palet ramah buta warna <strong>Okabe-Ito</strong>, serta
+                    <strong> Matriks Bivariat 3×3</strong> (Tinggi 3D × Warna
+                    tertil). Nilai kosong / <code className="text-slate-200">NaN</code>{' '}
+                    selalu dirender dalam warna netral slate (<em>No Data</em>) dan
+                    tidak pernah dipetakan sebagai median.
                   </p>
                 </div>
               </div>
@@ -224,16 +240,20 @@ export function MethodologyModal() {
             <div className="space-y-4">
               <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
                 <h3 className="text-xs font-semibold text-cyan-300">
-                  Primary Key Kode Wilayah BPS 4 Digit
+                  Harmonisasi Primary Key BPS 4 Digit & Kemendagri
                 </h3>
                 <p className="mt-1.5 text-slate-300">
                   Seluruh penggabungan data geospasial, pencarian cepat, dan
                   analitik menggunakan <strong>Kode Wilayah 4 Digit BPS</strong>{' '}
                   (<code className="text-cyan-300">bpsCode</code>, misal{' '}
                   <code className="text-cyan-300">3171</code> Jakarta Pusat,{' '}
-                  <code className="text-cyan-300">7271</code> Kota Palu), bukan
-                  pencocokan string nama daerah. Pendekatan ini mencegah konflik
-                  ejaan antara data BPS, Kemendagri, dan peta BIG/Ina-Geoportal.
+                  <code className="text-cyan-300">7271</code> Kota Palu) yang
+                  diharmonisasi deterministik ke kode{' '}
+                  <strong>Kemendagri</strong> (
+                  <code className="text-cyan-300">31.71</code>,{' '}
+                  <code className="text-cyan-300">72.71</code>) — bukan pencocokan
+                  string nama daerah. Pendekatan ini mencegah konflik ejaan antara
+                  BPS, Kemendagri, dan batas resmi BIG/Ina-Geoportal.
                 </p>
               </div>
 
@@ -244,31 +264,35 @@ export function MethodologyModal() {
                 <p className="mt-1.5 text-slate-300">
                   Skema wilayah telah mengakomodasi 38 Provinsi mutakhir,
                   termasuk empat Daerah Otonomi Baru (DOB) Papua:{' '}
-                  <strong>Papua Selatan (9300)</strong>,{' '}
-                  <strong>Papua Tengah (9400)</strong>,{' '}
-                  <strong>Papua Pegunungan (9500)</strong>, dan{' '}
-                  <strong>Papua Barat Daya (9600)</strong> beserta sebaran
-                  seluruh 514 Kabupaten/Kota.
+                  <strong>Papua Selatan (9300 / Kem 93)</strong>,{' '}
+                  <strong>Papua Tengah (9400 / Kem 94)</strong>,{' '}
+                  <strong>Papua Pegunungan (9500 / Kem 95)</strong>, dan{' '}
+                  <strong>Papua Barat Daya (9600 / Kem 96)</strong> beserta
+                  sebaran seluruh 514 Kabupaten/Kota.
                 </p>
               </div>
 
               <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
                 <h3 className="text-xs font-semibold text-amber-300">
-                  Catatan Snapshot Statis & Kesiapan Produksi $0
+                  Dataset Historis 2022–2025, Proyeksi 2026–2030 & Kesiapan Produksi $0
                 </h3>
                 <p className="mt-1.5 text-slate-300">
                   Aplikasi berjalan sebagai SPA murni tanpa backend ($0 hosting
-                  di Vercel). Snapshot dataset terstruktur 2022–2025 digunakan
-                  agar sesi demonstrasi dan eksplorasi tetap instan dan deterministik.
-                  Batas poligon produksi BIG/BPS hasil penyederhanaan{' '}
+                  di Vercel). Dataset mencakup seri{' '}
+                  <strong>Historis 2022–2025</strong> dan{' '}
+                  <strong>Proyeksi 2026–2030</strong> agar eksplorasi serta
+                  Showcase tetap instan dan deterministik. Batas poligon produksi
+                  BIG/BPS hasil penyederhanaan{' '}
                   <code className="text-slate-200">mapshaper</code> dapat langsung
-                  ditempatkan pada{' '}
+                  diarahkan via{' '}
+                  <code className="text-cyan-300">/public/data/geo-manifest.json</code>{' '}
+                  ke{' '}
                   <code className="text-cyan-300">
-                    /public/data/indonesia-38-provinces.geojson
+                    indonesia-38-provinces.geojson
                   </code>{' '}
                   dan{' '}
                   <code className="text-cyan-300">
-                    /public/data/indonesia-514-regencies.geojson
+                    indonesia-514-regencies.geojson
                   </code>{' '}
                   tanpa mengubah kode aplikasi.
                 </p>

@@ -108,16 +108,16 @@ export function TimelineSlider() {
           aria-pressed={isPlaying}
           aria-label={isPlaying ? 'Jeda animasi timeline' : 'Putar animasi timeline'}
           title={isPlaying ? 'Jeda animasi timeline' : 'Putar 2022–2030'}
-          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md border transition-colors ${
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-md border transition-colors md:h-7 md:w-7 ${
             isPlaying
               ? 'border-amber-500/60 bg-amber-500/15 text-amber-300'
               : 'border-slate-700/80 bg-slate-900/80 text-slate-300 hover:border-cyan-500/50 hover:text-cyan-300'
           }`}
         >
           {isPlaying ? (
-            <Pause className="h-3 w-3" />
+            <Pause className="h-3.5 w-3.5 md:h-3 md:w-3" />
           ) : (
-            <Play className="h-3 w-3 fill-current" />
+            <Play className="h-3.5 w-3.5 fill-current md:h-3 md:w-3" />
           )}
         </button>
       </div>
@@ -132,7 +132,7 @@ export function TimelineSlider() {
           type="button"
           onClick={() => handleSelectHorizon('historical')}
           aria-pressed={timelineHorizon === 'historical'}
-          className={`flex min-h-[34px] items-center justify-center gap-1.5 rounded-md px-2 text-[11px] font-medium transition-colors ${
+          className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-md px-2 text-[11px] font-medium transition-colors md:min-h-[34px] ${
             timelineHorizon === 'historical'
               ? 'bg-cyan-500/20 text-cyan-200 shadow-inner'
               : 'text-slate-400 hover:text-slate-200'
@@ -146,7 +146,7 @@ export function TimelineSlider() {
           type="button"
           onClick={() => handleSelectHorizon('projected')}
           aria-pressed={timelineHorizon === 'projected'}
-          className={`flex min-h-[34px] items-center justify-center gap-1.5 rounded-md px-2 text-[11px] font-medium transition-colors ${
+          className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-md px-2 text-[11px] font-medium transition-colors md:min-h-[34px] ${
             timelineHorizon === 'projected'
               ? 'bg-amber-500/20 text-amber-200 shadow-inner'
               : 'text-slate-400 hover:text-slate-200'
@@ -176,7 +176,7 @@ export function TimelineSlider() {
                 type="button"
                 onClick={() => setPrimaryMetricId(item.id)}
                 aria-pressed={active}
-                className={`rounded border px-2 py-0.5 font-mono text-[10px] font-medium transition-colors ${
+                className={`min-h-[44px] rounded border px-2.5 font-mono text-[10px] font-medium transition-colors md:min-h-[24px] md:px-2 md:py-0.5 ${
                   active
                     ? isProjected
                       ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
@@ -269,7 +269,7 @@ export function TimelineSlider() {
                 key={yr}
                 type="button"
                 onClick={() => handleRangeChange(yr)}
-                className={`rounded px-1 py-0.5 transition-colors ${
+                className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded px-1 transition-colors md:min-h-[20px] md:min-w-0 md:py-0.5 ${
                   active
                     ? projectedAnchor
                       ? 'bg-amber-500/20 font-semibold text-amber-300'

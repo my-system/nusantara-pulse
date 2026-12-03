@@ -11,15 +11,17 @@ import {
 import { getIndicator } from '../../data/indicators';
 import { CONNECTIVITY_ARCS } from '../../data/connectivityArcs';
 import {
-  classifyQuadrants,
   computeRegionStats,
   getMetricValue,
 } from '../../engine/analyticsEngine';
-import { rgbaToCss, valueToRgba } from '../../utils/colorScales';
 import {
-  buildLegendScale,
-  getMatchingTierCodes,
-} from '../../utils/legendHelpers';
+  NO_DATA_CSS,
+  getBivariateCellRgba,
+  rgbaToCss,
+  valueToPerceptualRatio,
+  valueToRgba,
+} from '../../utils/colorScales';
+import { computeActiveRegionFilterSets } from '../../utils/regionFilterSets';
 import { MapTooltip, type HoverTooltipData } from './MapTooltip';
 
 // Equirectangular projection bounds covering Indonesia (94E..142E, 7N..12S)
@@ -69,6 +71,7 @@ export function WebGLFallback({
 }: WebGLFallbackProps) {
   const spatialLevel = useTelemetryStore((s) => s.spatialLevel);
   const vizMode = useTelemetryStore((s) => s.vizMode);
+  const colorScaleMode = useTelemetryStore((s) => s.colorScaleMode);
   const activeYear = useTelemetryStore((s) => s.activeYear);
   const primaryMetricId = useTelemetryStore((s) => s.primaryMetricId);
   const secondaryMetricId = useTelemetryStore((s) => s.secondaryMetricId);
@@ -77,6 +80,9 @@ export function WebGLFallback({
   const highlightedCodes = useTelemetryStore((s) => s.highlightedCodes);
   const activeLegendTiers = useTelemetryStore((s) => s.activeLegendTiers);
   const hoveredLegendTier = useTelemetryStore((s) => s.hoveredLegendTier);
+  const activeBivariateCells = useTelemetryStore((s) => s.activeBivariateCells);
+  const hoveredBivariateCell = useTelemetryStore((s) => s.hoveredBivariateCell);
+  const activeDistributionBin = useTelemetryStore((s) => s.activeDistributionBin);
   const activeQuadrantFilter = useTelemetryStore((s) => s.activeQuadrantFilter);
   const scatterXMetricId = useTelemetryStore((s) => s.scatterXMetricId);
   const scatterYMetricId = useTelemetryStore((s) => s.scatterYMetricId);
@@ -106,63 +112,66 @@ export function WebGLFallback({
     [records],
   );
 
-  const colorMetricId =
-    vizMode === 'bivariate' ? secondaryMetricId : primaryMetricId;
-  const colorIndicator = getIndicator(colorMetricId);
-  const colorStats = useMemo(
-    () => computeRegionStats(records, colorMetricId, activeYear),
-    [records, colorMetricId, activeYear],
-  );
+  const primaryInd = getIndicator(primaryMetricId);
+  const secondaryInd = getIndicator(secondaryMetricId);
 
-  const quadrantMatchSet = useMemo(() => {
-    if (!activeQuadrantFilter) return null;
-    const indX = getIndicator(scatterXMetricId);
-    const indY = getIndicator(scatterYMetricId);
-    const classified = classifyQuadrants(
-      records,
-      scatterXMetricId,
-      scatterYMetricId,
-      activeYear,
-      indX.polarity,
-      indY.polarity,
-    );
-    return new Set(
-      classified.points
-        .filter((p) => p.quadrant === activeQuadrantFilter)
-        .map((p) => p.record.bpsCode),
-    );
-  }, [activeQuadrantFilter, records, scatterXMetricId, scatterYMetricId, activeYear]);
+  const primaryStats = useMemo(
+    () => computeRegionStats(records, primaryMetricId, activeYear),
+    [records, primaryMetricId, activeYear],
+  );
+  const secondaryStats = useMemo(
+    () => computeRegionStats(records, secondaryMetricId, activeYear),
+    [records, secondaryMetricId, activeYear],
+  );
 
   const highlightSet = useMemo(
     () => (highlightedCodes.length > 0 ? new Set(highlightedCodes) : null),
     [highlightedCodes],
   );
 
-  const legendMatchSet = useMemo(() => {
-    if (
-      vizMode === 'flow' ||
-      (activeLegendTiers.length === 0 && hoveredLegendTier === null)
-    ) {
-      return null;
-    }
-    const tiers = buildLegendScale(
+  const { quadrantMatchSet, legendMatchSet, binMatchSet } = useMemo(
+    () =>
+      computeActiveRegionFilterSets({
+        records,
+        vizMode,
+        colorScaleMode,
+        activeYear,
+        primaryMetricId,
+        secondaryMetricId,
+        primaryInd,
+        secondaryInd,
+        primaryStats,
+        secondaryStats,
+        scatterXMetricId,
+        scatterYMetricId,
+        activeQuadrantFilter,
+        activeDistributionBin,
+        activeLegendTiers,
+        hoveredLegendTier,
+        activeBivariateCells,
+        hoveredBivariateCell,
+      }),
+    [
       records,
-      colorMetricId,
+      vizMode,
+      colorScaleMode,
       activeYear,
-      colorIndicator.polarity,
-      colorStats,
-    );
-    return getMatchingTierCodes(tiers, activeLegendTiers, hoveredLegendTier);
-  }, [
-    vizMode,
-    activeLegendTiers,
-    hoveredLegendTier,
-    records,
-    colorMetricId,
-    activeYear,
-    colorIndicator.polarity,
-    colorStats,
-  ]);
+      primaryMetricId,
+      secondaryMetricId,
+      primaryInd,
+      secondaryInd,
+      primaryStats,
+      secondaryStats,
+      scatterXMetricId,
+      scatterYMetricId,
+      activeQuadrantFilter,
+      activeDistributionBin,
+      activeLegendTiers,
+      hoveredLegendTier,
+      activeBivariateCells,
+      hoveredBivariateCell,
+    ],
+  );
 
   const visibleArcs = useMemo(() => {
     if (vizMode !== 'flow') return [];
@@ -191,7 +200,7 @@ export function WebGLFallback({
       className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[#060A12]"
     >
       {/* Mode indicator banner */}
-      <div className="pointer-events-auto fixed bottom-4 right-4 z-30 flex items-center gap-2 rounded-lg border border-slate-700/80 bg-[#0B1120]/90 px-3 py-2 text-xs text-slate-300">
+      <div className="pointer-events-auto fixed bottom-12 right-3 z-30 flex items-center gap-2 rounded-lg border border-slate-700/80 bg-[#0B1120]/90 px-3 py-2 text-xs text-slate-300 md:bottom-4 md:right-4">
         <Layers className="h-3.5 w-3.5 text-cyan-400" />
         <span className="font-mono text-[11px]">
           {reason ?? 'Mode Peta Vektor 2D Ringan'}
@@ -200,7 +209,7 @@ export function WebGLFallback({
           <button
             type="button"
             onClick={onRestore3D}
-            className="ml-2 inline-flex min-h-[32px] items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1 text-[11px] font-medium text-cyan-300 transition-colors hover:bg-cyan-500/25"
+            className="ml-2 inline-flex min-h-[36px] items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1 text-[11px] font-medium text-cyan-300 transition-colors hover:bg-cyan-500/25"
           >
             <RotateCcw className="h-3 w-3" />
             Aktifkan 3D
@@ -209,12 +218,12 @@ export function WebGLFallback({
       </div>
 
       {/* Zoom controls for 2D SVG */}
-      <div className="fixed bottom-16 right-4 z-30 flex flex-col gap-1.5">
+      <div className="fixed bottom-28 right-3 z-30 flex flex-col gap-1.5 md:bottom-16 md:right-4">
         <button
           type="button"
           aria-label="Perbesar peta 2D"
           onClick={() => setZoomScale((z) => Math.min(2.4, Number((z + 0.25).toFixed(2))))}
-          className="hud-panel flex h-10 w-10 items-center justify-center rounded-lg font-mono text-sm text-slate-200 hover:border-cyan-500/50 hover:text-cyan-300"
+          className="hud-panel flex h-11 w-11 items-center justify-center rounded-lg font-mono text-sm text-slate-200 hover:border-cyan-500/50 hover:text-cyan-300 md:h-10 md:w-10"
         >
           +
         </button>
@@ -222,7 +231,7 @@ export function WebGLFallback({
           type="button"
           aria-label="Perkecil peta 2D"
           onClick={() => setZoomScale((z) => Math.max(0.85, Number((z - 0.25).toFixed(2))))}
-          className="hud-panel flex h-10 w-10 items-center justify-center rounded-lg font-mono text-sm text-slate-200 hover:border-cyan-500/50 hover:text-cyan-300"
+          className="hud-panel flex h-11 w-11 items-center justify-center rounded-lg font-mono text-sm text-slate-200 hover:border-cyan-500/50 hover:text-cyan-300 md:h-10 md:w-10"
         >
           −
         </button>
@@ -266,22 +275,38 @@ export function WebGLFallback({
             const dimmed =
               (quadrantMatchSet && !quadrantMatchSet.has(code)) ||
               (highlightSet && !highlightSet.has(code)) ||
-              (legendMatchSet && !legendMatchSet.has(code));
+              (legendMatchSet && !legendMatchSet.has(code)) ||
+              (binMatchSet && !binMatchSet.has(code));
 
-            let fill = '#0F172A';
-            if (rec && vizMode !== 'flow') {
-              const val = getMetricValue(rec, colorMetricId, activeYear);
-              const rgba = valueToRgba(
-                val,
-                colorStats.min,
-                colorStats.max,
-                colorIndicator.polarity,
-                dimmed ? 48 : 235,
-                colorStats,
-              );
-              fill = rgbaToCss(rgba);
-            } else if (vizMode === 'flow') {
+            let fill = NO_DATA_CSS;
+            if (vizMode === 'flow') {
               fill = dimmed ? '#0B1220' : '#132038';
+            } else if (rec && vizMode === 'bivariate') {
+              const pVal = getMetricValue(rec, primaryMetricId, activeYear);
+              const sVal = getMetricValue(rec, secondaryMetricId, activeYear);
+              if (Number.isFinite(pVal) && Number.isFinite(sVal)) {
+                const rgba = getBivariateCellRgba(
+                  valueToPerceptualRatio(pVal, primaryStats),
+                  valueToPerceptualRatio(sVal, secondaryStats),
+                  secondaryInd.polarity,
+                  dimmed ? 48 : 238,
+                );
+                fill = rgbaToCss(rgba);
+              }
+            } else if (rec) {
+              const val = getMetricValue(rec, primaryMetricId, activeYear);
+              if (Number.isFinite(val)) {
+                const rgba = valueToRgba(
+                  val,
+                  primaryStats.min,
+                  primaryStats.max,
+                  primaryInd.polarity,
+                  dimmed ? 48 : 238,
+                  primaryStats,
+                  colorScaleMode,
+                );
+                fill = rgbaToCss(rgba);
+              }
             }
 
             const d = geometryToPath(feature.geometry);
@@ -297,7 +322,7 @@ export function WebGLFallback({
                       ? '#F59E0B'
                       : highlightSet?.has(code)
                         ? '#06B6D4'
-                        : legendMatchSet?.has(code)
+                        : legendMatchSet?.has(code) || binMatchSet?.has(code)
                           ? '#E0F2FE'
                           : '#1E293B'
                 }
@@ -363,10 +388,14 @@ export function WebGLFallback({
 
       <MapTooltip
         data={tooltip}
+        records={records}
         vizMode={vizMode}
+        colorScaleMode={colorScaleMode}
         activeYear={activeYear}
         primaryMetricId={primaryMetricId}
         secondaryMetricId={secondaryMetricId}
+        primaryStats={primaryStats}
+        secondaryStats={secondaryStats}
       />
     </div>
   );

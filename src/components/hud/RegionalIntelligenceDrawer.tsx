@@ -6,7 +6,7 @@ import {
   GitCompareArrows,
   X,
 } from 'lucide-react';
-import { echarts } from '../../utils/echartsSetup';
+import { useEChartsInstance } from '../../hooks/useEChartsInstance';
 import { useTelemetryStore } from '../../store/useTelemetryStore';
 import {
   AVAILABLE_YEARS,
@@ -47,6 +47,7 @@ export function RegionalIntelligenceDrawer() {
   const setActiveAnalyticsTab = useTelemetryStore((s) => s.setActiveAnalyticsTab);
 
   const sparklineRef = useRef<HTMLDivElement | null>(null);
+  const sparklineInstanceRef = useEChartsInstance(sparklineRef);
 
   const record = useMemo(
     () =>
@@ -119,114 +120,110 @@ export function RegionalIntelligenceDrawer() {
 
   // Render ECharts 2022-2030 historical + projected sparkline
   useEffect(() => {
-    if (!record || !sparklineRef.current) return;
-    const chart = echarts.init(sparklineRef.current);
+    const chart = sparklineInstanceRef.current;
+    if (!record || !chart) return;
 
-    const historicalSeries = AVAILABLE_YEARS.map((yr) =>
-      yr <= BASELINE_HISTORICAL_YEAR
-        ? getMetricValue(record, primaryMetricId, yr)
-        : null,
-    );
-    const projectedSeries = AVAILABLE_YEARS.map((yr) =>
-      yr >= BASELINE_HISTORICAL_YEAR
-        ? getMetricValue(record, primaryMetricId, yr)
-        : null,
-    );
+    const historicalSeries = AVAILABLE_YEARS.map((yr) => {
+      if (yr > BASELINE_HISTORICAL_YEAR) return null;
+      const v = getMetricValue(record, primaryMetricId, yr);
+      return Number.isFinite(v) ? v : null;
+    });
+    const projectedSeries = AVAILABLE_YEARS.map((yr) => {
+      if (yr < BASELINE_HISTORICAL_YEAR) return null;
+      const v = getMetricValue(record, primaryMetricId, yr);
+      return Number.isFinite(v) ? v : null;
+    });
     const medianData = AVAILABLE_YEARS.map(
       (yr) => computeRegionStats(levelRecords, primaryMetricId, yr).median,
     );
 
-    chart.setOption({
-      animationDuration: 350,
-      grid: { left: 40, right: 12, top: 14, bottom: 22 },
-      tooltip: {
-        trigger: 'axis',
-        backgroundColor: '#0B1120',
-        borderColor: '#334155',
-        textStyle: { color: '#E2E8F0', fontSize: 11, fontFamily: 'JetBrains Mono' },
-      },
-      xAxis: {
-        type: 'category',
-        data: AVAILABLE_YEARS.map(String),
-        axisLine: { lineStyle: { color: '#1E293B' } },
-        axisLabel: {
-          color: '#94A3B8',
-          fontSize: 9,
-          fontFamily: 'JetBrains Mono',
-          interval: 1,
+    chart.setOption(
+      {
+        animationDuration: 320,
+        grid: { left: 40, right: 12, top: 14, bottom: 22 },
+        tooltip: {
+          trigger: 'axis',
+          backgroundColor: '#0B1120',
+          borderColor: '#334155',
+          textStyle: { color: '#E2E8F0', fontSize: 11, fontFamily: 'JetBrains Mono' },
         },
-      },
-      yAxis: {
-        type: 'value',
-        scale: true,
-        splitNumber: 3,
-        splitLine: { lineStyle: { color: '#1E293B', type: 'dashed' } },
-        axisLabel: { color: '#64748B', fontSize: 10, fontFamily: 'JetBrains Mono' },
-      },
-      series: [
-        {
-          name: 'Historis',
-          type: 'line',
-          data: historicalSeries,
-          smooth: 0.25,
-          symbol: 'circle',
-          symbolSize: 5,
-          lineStyle: { color: '#06B6D4', width: 2.2 },
-          itemStyle: { color: '#22D3EE', borderColor: '#060A12', borderWidth: 1.5 },
-          areaStyle: {
-            color: {
-              type: 'linear',
-              x: 0,
-              y: 0,
-              x2: 0,
-              y2: 1,
-              colorStops: [
-                { offset: 0, color: 'rgba(6, 182, 212, 0.24)' },
-                { offset: 1, color: 'rgba(6, 182, 212, 0.01)' },
-              ],
-            },
+        xAxis: {
+          type: 'category',
+          data: AVAILABLE_YEARS.map(String),
+          axisLine: { lineStyle: { color: '#1E293B' } },
+          axisLabel: {
+            color: '#94A3B8',
+            fontSize: 9,
+            fontFamily: 'JetBrains Mono',
+            interval: 1,
           },
         },
-        {
-          name: 'Proyeksi',
-          type: 'line',
-          data: projectedSeries,
-          smooth: 0.25,
-          symbol: 'circle',
-          symbolSize: 5,
-          lineStyle: { color: '#F59E0B', width: 2.2, type: 'dashed' },
-          itemStyle: { color: '#FBBF24', borderColor: '#060A12', borderWidth: 1.5 },
-          areaStyle: {
-            color: {
-              type: 'linear',
-              x: 0,
-              y: 0,
-              x2: 0,
-              y2: 1,
-              colorStops: [
-                { offset: 0, color: 'rgba(245, 158, 11, 0.18)' },
-                { offset: 1, color: 'rgba(245, 158, 11, 0.01)' },
-              ],
+        yAxis: {
+          type: 'value',
+          scale: true,
+          splitNumber: 3,
+          splitLine: { lineStyle: { color: '#1E293B', type: 'dashed' } },
+          axisLabel: { color: '#64748B', fontSize: 10, fontFamily: 'JetBrains Mono' },
+        },
+        series: [
+          {
+            name: 'Historis',
+            type: 'line',
+            data: historicalSeries,
+            smooth: 0.25,
+            symbol: 'circle',
+            symbolSize: 5,
+            lineStyle: { color: '#06B6D4', width: 2.2 },
+            itemStyle: { color: '#22D3EE', borderColor: '#060A12', borderWidth: 1.5 },
+            areaStyle: {
+              color: {
+                type: 'linear',
+                x: 0,
+                y: 0,
+                x2: 0,
+                y2: 1,
+                colorStops: [
+                  { offset: 0, color: 'rgba(6, 182, 212, 0.24)' },
+                  { offset: 1, color: 'rgba(6, 182, 212, 0.01)' },
+                ],
+              },
             },
           },
-        },
-        {
-          name: 'Median Nasional',
-          type: 'line',
-          data: medianData,
-          symbol: 'none',
-          lineStyle: { color: '#64748B', width: 1.1, type: 'dotted' },
-        },
-      ],
-    });
-
-    const handleResize = () => chart.resize();
-    window.addEventListener('resize', handleResize);
-    return () => {
-      window.removeEventListener('resize', handleResize);
-      chart.dispose();
-    };
-  }, [record, primaryMetricId, levelRecords]);
+          {
+            name: 'Proyeksi',
+            type: 'line',
+            data: projectedSeries,
+            smooth: 0.25,
+            symbol: 'circle',
+            symbolSize: 5,
+            lineStyle: { color: '#F59E0B', width: 2.2, type: 'dashed' },
+            itemStyle: { color: '#FBBF24', borderColor: '#060A12', borderWidth: 1.5 },
+            areaStyle: {
+              color: {
+                type: 'linear',
+                x: 0,
+                y: 0,
+                x2: 0,
+                y2: 1,
+                colorStops: [
+                  { offset: 0, color: 'rgba(245, 158, 11, 0.18)' },
+                  { offset: 1, color: 'rgba(245, 158, 11, 0.01)' },
+                ],
+              },
+            },
+          },
+          {
+            name: 'Median Nasional',
+            type: 'line',
+            data: medianData,
+            symbol: 'none',
+            lineStyle: { color: '#64748B', width: 1.1, type: 'dotted' },
+          },
+        ],
+      },
+      true,
+    );
+  }, [sparklineInstanceRef, record, primaryMetricId, levelRecords]);
 
   if (!record || !ranking || isStoryMode) return null;
 
@@ -266,6 +263,12 @@ export function RegionalIntelligenceDrawer() {
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-slate-400">
             <span className="font-semibold text-cyan-400">BPS {record.bpsCode}</span>
+            {record.kemendagriCode && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="text-slate-300">Kem {record.kemendagriCode}</span>
+              </>
+            )}
             <span aria-hidden="true">·</span>
             <span>{record.islandGroup}</span>
             {record.level === 'regency' && (
@@ -291,7 +294,7 @@ export function RegionalIntelligenceDrawer() {
       </div>
 
       {/* Scrollable Body */}
-      <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
+      <div className="flex-1 space-y-4 overflow-y-auto overscroll-contain touch-pan-y px-4 py-4">
         {/* Primary KPI & Rankings */}
         <div className="rounded-lg border border-slate-800/90 bg-slate-900/60 p-3.5">
           <div className="flex items-center justify-between text-[11px] text-slate-400">
@@ -309,13 +312,19 @@ export function RegionalIntelligenceDrawer() {
 
           <div className="mt-1.5 flex items-baseline justify-between gap-2">
             <div className="font-mono text-2xl font-semibold text-slate-100 tabular-nums">
-              {formatMetricValue(ranking.value, primaryInd)}
-              <span className="ml-1.5 text-xs font-normal text-slate-400">
-                {primaryInd.unit}
-              </span>
+              {Number.isFinite(ranking.value) ? (
+                <>
+                  {formatMetricValue(ranking.value, primaryInd)}
+                  <span className="ml-1.5 text-xs font-normal text-slate-400">
+                    {primaryInd.unit}
+                  </span>
+                </>
+              ) : (
+                <span className="text-base text-slate-400">Data Tidak Tersedia</span>
+              )}
             </div>
 
-            {ranking.yoyPercent !== null && (
+            {ranking.yoyPercent !== null && Number.isFinite(ranking.yoyPercent) && (
               <div
                 className={`flex items-center gap-0.5 font-mono text-xs font-medium tabular-nums ${
                   yoyPositive ? 'text-emerald-400' : 'text-rose-400'
@@ -344,7 +353,7 @@ export function RegionalIntelligenceDrawer() {
             </div>
             <div>
               <div className="text-[10px] text-slate-400">
-                {record.level === 'regency' ? 'Di Provinsi' : 'Persentil'}
+                {record.level === 'regency' ? 'Di Provinsi' : `Di ${record.islandGroup}`}
               </div>
               <div className="mt-0.5 font-mono text-sm font-semibold text-slate-100 tabular-nums">
                 {record.level === 'regency' ? (
@@ -355,7 +364,12 @@ export function RegionalIntelligenceDrawer() {
                     </span>
                   </>
                 ) : (
-                  `P${ranking.percentile}`
+                  <>
+                    #{ranking.islandRank}
+                    <span className="text-[11px] font-normal text-slate-500">
+                      /{ranking.islandTotal}
+                    </span>
+                  </>
                 )}
               </div>
             </div>

@@ -1,3 +1,4 @@
+import { Suspense, lazy } from 'react';
 import {
   BarChart3,
   ChevronDown,
@@ -7,9 +8,16 @@ import {
 } from 'lucide-react';
 import { useTelemetryStore } from '../../store/useTelemetryStore';
 import type { AnalyticsTab } from '../../types/telemetry';
-import { LinkedScatterPlot } from './LinkedScatterPlot';
-import { DistributionTab } from './DistributionTab';
-import { ComparePanel } from './ComparePanel';
+
+const LinkedScatterPlot = lazy(() =>
+  import('./LinkedScatterPlot').then((m) => ({ default: m.LinkedScatterPlot })),
+);
+const DistributionTab = lazy(() =>
+  import('./DistributionTab').then((m) => ({ default: m.DistributionTab })),
+);
+const ComparePanel = lazy(() =>
+  import('./ComparePanel').then((m) => ({ default: m.ComparePanel })),
+);
 
 const TABS: { id: AnalyticsTab; label: string; icon: typeof ScatterChart }[] = [
   { id: 'scatter', label: 'Korelasi X vs Y', icon: ScatterChart },
@@ -28,11 +36,11 @@ export function AnalyticsLab() {
 
   if (isStoryMode) return null;
 
-  // When closed: compact bottom floating trigger pill button (hidden during fullscreen Showcase)
+  // When closed: compact bottom floating trigger pill button (positioned cleanly above mobile attribution)
   if (!isAnalyticsLabOpen) {
     if (isShowcaseMode) return null;
     return (
-      <div className="safe-bottom pointer-events-none fixed inset-x-0 bottom-7 z-20 flex justify-center px-3 md:bottom-3">
+      <div className="safe-bottom pointer-events-none fixed inset-x-0 bottom-10 z-20 flex justify-center px-3 md:bottom-3">
         <button
           type="button"
           onClick={() => setAnalyticsLabOpen(true)}
@@ -51,7 +59,7 @@ export function AnalyticsLab() {
     <section
       aria-label="Analytics Lab"
       data-testid="analytics-lab"
-      className={`hud-panel safe-bottom fixed inset-x-0 z-30 flex max-h-[70dvh] flex-col rounded-t-2xl shadow-2xl md:rounded-xl ${
+      className={`hud-panel safe-bottom fixed inset-x-0 z-30 flex max-h-[72dvh] flex-col rounded-t-2xl shadow-2xl overscroll-contain md:rounded-xl ${
         isShowcaseMode
           ? 'bottom-[138px] md:bottom-[142px] md:left-4 md:max-h-[300px]'
           : 'bottom-0 md:bottom-3 md:left-[304px] md:max-h-[360px]'
@@ -74,7 +82,7 @@ export function AnalyticsLab() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setActiveAnalyticsTab(tab.id)}
-                className={`inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-medium transition-colors ${
+                className={`inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-medium transition-colors md:min-h-[36px] ${
                   active
                     ? 'bg-cyan-500/20 text-cyan-300'
                     : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'
@@ -91,7 +99,7 @@ export function AnalyticsLab() {
           type="button"
           onClick={() => setAnalyticsLabOpen(false)}
           aria-label="Lipat Analytics Lab"
-          className="inline-flex min-h-[38px] items-center gap-1 rounded-lg px-2.5 text-xs text-slate-400 transition-colors hover:bg-slate-800/70 hover:text-slate-100"
+          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-lg px-2.5 text-xs text-slate-400 transition-colors hover:bg-slate-800/70 hover:text-slate-100 md:min-h-[36px] md:min-w-0"
         >
           <span className="hidden sm:inline">Lipat</span>
           <ChevronDown className="h-4 w-4" />
@@ -99,10 +107,18 @@ export function AnalyticsLab() {
       </div>
 
       {/* Active Tab Content */}
-      <div className="flex-1 overflow-y-auto p-3.5">
-        {activeAnalyticsTab === 'scatter' && <LinkedScatterPlot />}
-        {activeAnalyticsTab === 'distribution' && <DistributionTab />}
-        {activeAnalyticsTab === 'compare' && <ComparePanel />}
+      <div className="flex-1 overflow-y-auto overscroll-contain touch-pan-y p-3.5">
+        <Suspense
+          fallback={
+            <div className="flex h-[195px] items-center justify-center font-mono text-xs text-slate-400">
+              Memuat grafik analitik...
+            </div>
+          }
+        >
+          {activeAnalyticsTab === 'scatter' && <LinkedScatterPlot />}
+          {activeAnalyticsTab === 'distribution' && <DistributionTab />}
+          {activeAnalyticsTab === 'compare' && <ComparePanel />}
+        </Suspense>
       </div>
     </section>
   );

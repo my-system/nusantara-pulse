@@ -23,8 +23,15 @@ import {
   getYearTrackPercent,
   resolveHorizonToggleYear,
 } from '../utils/timelineHelpers';
-import { valueToPerceptualRatio } from '../utils/colorScales';
+import {
+  NO_DATA_RGBA,
+  getBivariateCellRgba,
+  valueToDivergingRatio,
+  valueToPerceptualRatio,
+  valueToRgba,
+} from '../utils/colorScales';
 import { buildExtrusionGeo } from '../utils/geoVisuals';
+import { bpsToKemendagriCode } from '../utils/kemendagriCodes';
 import {
   SHOWCASE_CHAPTER_MARKERS,
   SHOWCASE_CUES,
@@ -33,14 +40,39 @@ import {
   formatTimecode,
   getActiveShowcaseCue,
   getActiveSubtitle,
+  getAdjacentChapterTime,
 } from '../data/showcaseTimeline';
 import {
   LEGEND_TIER_COUNT,
+  buildBivariateMatrix,
   buildLegendScale,
+  getMatchingBivariateCodes,
   getMatchingTierCodes,
   getMedianPercent,
   getRegionLegendMarker,
 } from '../utils/legendHelpers';
+import {
+  buildRegionTooltipTelemetry,
+  computeTooltipPosition,
+  selectSnapshotMetricIds,
+} from '../utils/tooltipHelpers';
+import {
+  ARCHIPELAGO_CENTER,
+  IDLE_AUTO_ROTATE_DELAY_MS,
+  computeIdleOrbitFrame,
+  normalizeBearing,
+  shouldAutoRotateRun,
+  type AutoRotateEligibility,
+} from '../utils/cameraOrbit';
+import {
+  SHOWCASE_CAMERA_KEYFRAMES,
+  blendCameraStates,
+  buildFlowArcPhotons,
+  computeRadarPulseRing,
+  getChapterProgress,
+  interpolateShowcaseCamera,
+  sampleArcPoint,
+} from '../utils/showcaseDirectorMath';
 import {
   classifyQuadrants,
   computeCorrelation,
@@ -48,6 +80,7 @@ import {
   computeRegionStats,
   generateAutoInsight,
   getRegionRanking,
+  normalizePerceptualScore,
   normalizeScore,
 } from './analyticsEngine';
 
@@ -372,3 +405,291 @@ test('interactive legend helpers build 5 calibrated tiers for PDRB, IPM, and low
   assert.equal(povTiers[0].label, 'Sangat Baik');
   assert.equal(povTiers[4].label, 'Kritis');
 });
+
+test('color scales handle NaN as No-Data slate, center Diverging on median, and build complete 3x3 Bivariate matrix', () => {
+  const pdrbStats = computeRegionStats(PROVINCES_DATA, 'pdrb_per_kapita', 2025);
+  const ipmStats = computeRegionStats(PROVINCES_DATA, 'ipm', 2025);
+
+  // NaN MUST NEVER map to cyan median — must return NO_DATA_RGBA RGB channels
+  assert.ok(Number.isNaN(valueToPerceptualRatio(Number.NaN, pdrbStats)));
+  assert.ok(Number.isNaN(valueToDivergingRatio(Number.NaN, pdrbStats)));
+  const nanColor = valueToRgba(
+    Number.NaN,
+    pdrbStats.min,
+    pdrbStats.max,
+    'higher-is-better',
+    240,
+    pdrbStats,
+    'standard',
+  );
+  assert.deepEqual(nanColor.slice(0, 3), NO_DATA_RGBA.slice(0, 3));
+
+  // Diverging centers strictly at 0.5 on national median
+  assert.equal(valueToDivergingRatio(pdrbStats.median, pdrbStats), 0.5);
+  assert.ok(valueToDivergingRatio(pdrbStats.max, pdrbStats) > 0.85);
+  assert.ok(valueToDivergingRatio(pdrbStats.min, pdrbStats) < 0.35);
+
+  // Bivariate 3x3 paradox cell [high, low] is distinct coral-rose, and 9 cells partition 100% of records
+  const paradoxRgba = getBivariateCellRgba(0.92, 0.1, 'higher-is-better', 240);
+  assert.ok(paradoxRgba[0] > 200 && paradoxRgba[1] < 120);
+
+  const cells = buildBivariateMatrix(
+    PROVINCES_DATA,
+    'pdrb_per_kapita',
+    'ipm',
+    2025,
+    pdrbStats,
+    ipmStats,
+    'higher-is-better',
+  );
+  assert.equal(cells.length, 9);
+  assert.equal(
+    cells.reduce((sum, c) => sum + c.count, 0),
+    38,
+  );
+  const topLeaderCodes = getMatchingBivariateCodes(cells, ['2-2'], null);
+  assert.ok(topLeaderCodes && topLeaderCodes.has('3100'));
+});
+
+test('Kemendagri harmonization, province Auto-Insight intra-island rank, perceptual radar score, and Showcase chapter stepping', () => {
+  // Kemendagri harmonization (provinces + 4 DOB Papua + DKI regencies)
+  assert.equal(bpsToKemendagriCode('3100'), '31');
+  assert.equal(bpsToKemendagriCode('9300'), '93');
+  assert.equal(bpsToKemendagriCode('9600'), '96');
+  assert.equal(bpsToKemendagriCode('3171'), '31.71');
+  assert.equal(bpsToKemendagriCode('7271'), '72.71');
+
+  // Province-level Auto-Insight must NEVER print "#1 dari 1" and must cite intra-island benchmark
+  const dki = PROVINCES_DATA.find((p) => p.bpsCode === '3100')!;
+  const pdrbInd = getIndicator('pdrb_per_kapita');
+  const pdrbStats = computeRegionStats(PROVINCES_DATA, 'pdrb_per_kapita', 2025);
+  const dkiRank = getRegionRanking(
+    PROVINCES_DATA,
+    '3100',
+    'pdrb_per_kapita',
+    2025,
+    pdrbInd.polarity,
+  )!;
+  assert.equal(dkiRank.islandTotal, 6);
+  const dkiInsight = generateAutoInsight(
+    dki,
+    pdrbStats,
+    dkiRank,
+    pdrbInd,
+    PROVINCES_DATA,
+    2025,
+  );
+  assert.ok(!dkiInsight.includes('dari 1 '), `Unexpected degenerate rank in: ${dkiInsight}`);
+  assert.ok(dkiInsight.includes('Jawa'));
+
+  // Outlier-resistant perceptual radar score keeps median province well above 30/100 despite DKI Jakarta outlier
+  const medRadarScore = normalizePerceptualScore(
+    pdrbStats.median,
+    pdrbStats,
+    'higher-is-better',
+  );
+  assert.ok(medRadarScore > 30 && medRadarScore < 75, `Got ${medRadarScore}`);
+
+  // Showcase chapter navigation steps forward & backward monotonically
+  const ch1 = SHOWCASE_CHAPTER_MARKERS[0].startSec;
+  const ch2 = SHOWCASE_CHAPTER_MARKERS[1].startSec;
+  assert.equal(getAdjacentChapterTime(ch1 + 0.5, 'next'), ch2);
+  assert.equal(getAdjacentChapterTime(ch2 + 0.5, 'prev'), ch1);
+});
+
+test('floating tooltip helpers clamp smoothly inside viewport and compute rich PDRB/IPM region telemetry', () => {
+  // Normal center cursor -> no flip
+  const centerPos = computeTooltipPosition(500, 400, 1440, 810, 292, 222);
+  assert.equal(centerPos.flippedX, false);
+  assert.equal(centerPos.flippedY, false);
+  assert.equal(centerPos.left, 518);
+  assert.equal(centerPos.top, 418);
+
+  // Near bottom-right corner -> flips cleanly inside viewport
+  const edgePos = computeTooltipPosition(1380, 760, 1440, 810, 292, 222);
+  assert.equal(edgePos.flippedX, true);
+  assert.equal(edgePos.flippedY, true);
+  assert.ok(edgePos.left + 292 <= 1440 - 12);
+  assert.ok(edgePos.top + 222 <= 810 - 12);
+
+  // Near top bar -> never overlaps TopTelemetryBar (topMargin = 66)
+  const topPos = computeTooltipPosition(500, 20, 1440, 810, 292, 222);
+  assert.ok(topPos.top >= 66);
+
+  // Complementary snapshot metrics always surface IPM when PDRB is primary, and PDRB when IPM is primary
+  assert.deepEqual(selectSnapshotMetricIds('pdrb_per_kapita', 'konektivitas', 'extrusion'), [
+    'ipm',
+    'konektivitas',
+  ]);
+  assert.deepEqual(selectSnapshotMetricIds('ipm', 'konektivitas', 'extrusion'), [
+    'pdrb_per_kapita',
+    'konektivitas',
+  ]);
+  assert.deepEqual(selectSnapshotMetricIds('pdrb_per_kapita', 'konektivitas', 'bivariate'), [
+    'ipm',
+    'kemiskinan',
+  ]);
+
+  // Full region telemetry for DKI Jakarta (3100) in 2025
+  const dki = PROVINCES_DATA.find((p) => p.bpsCode === '3100')!;
+  const telemetry = buildRegionTooltipTelemetry(
+    dki,
+    PROVINCES_DATA,
+    2025,
+    'pdrb_per_kapita',
+    'konektivitas',
+    'extrusion',
+    'standard',
+  );
+  assert.equal(telemetry.primaryAvailable, true);
+  assert.equal(telemetry.nationalRank, 1);
+  assert.equal(telemetry.nationalTotal, 38);
+  assert.ok((telemetry.diffVsMedianPct ?? 0) > 200);
+  assert.equal(telemetry.isFavorableVsMedian, true);
+  assert.ok(telemetry.barPercent >= 95);
+  assert.equal(telemetry.snapshotMetrics[0].id, 'ipm');
+  assert.equal(telemetry.snapshotMetrics[0].isAvailable, true);
+  assert.match(telemetry.accentCss, /^rgba\(/);
+});
+
+test('auto-rotate camera orbit eligibility and smooth bounded orbital frames around Indonesia archipelago', () => {
+  assert.ok(IDLE_AUTO_ROTATE_DELAY_MS >= 4000 && IDLE_AUTO_ROTATE_DELAY_MS <= 15000);
+
+  const baseIdle: AutoRotateEligibility = {
+    enabled: true,
+    isIdle: true,
+    isShowcaseMode: false,
+    isStoryMode: false,
+    isSearchOpen: false,
+    isMethodologyOpen: false,
+    isAnalyticsLabOpen: false,
+    selectedRegionCode: null,
+    isUserInteracting: false,
+    isPageHidden: false,
+    prefersReducedMotion: false,
+  };
+
+  assert.equal(shouldAutoRotateRun(baseIdle), true);
+  assert.equal(shouldAutoRotateRun({ ...baseIdle, enabled: false }), false);
+  assert.equal(shouldAutoRotateRun({ ...baseIdle, isIdle: false }), false);
+  assert.equal(
+    shouldAutoRotateRun({ ...baseIdle, isIdle: false, forceImmediate: true }),
+    true,
+  );
+  assert.equal(shouldAutoRotateRun({ ...baseIdle, isUserInteracting: true }), false);
+  assert.equal(shouldAutoRotateRun({ ...baseIdle, isShowcaseMode: true }), false);
+  assert.equal(shouldAutoRotateRun({ ...baseIdle, isStoryMode: true }), false);
+  assert.equal(shouldAutoRotateRun({ ...baseIdle, isSearchOpen: true }), false);
+  assert.equal(shouldAutoRotateRun({ ...baseIdle, isMethodologyOpen: true }), false);
+  assert.equal(shouldAutoRotateRun({ ...baseIdle, isAnalyticsLabOpen: true }), false);
+  assert.equal(shouldAutoRotateRun({ ...baseIdle, selectedRegionCode: '3100' }), false);
+  assert.equal(shouldAutoRotateRun({ ...baseIdle, isPageHidden: true }), false);
+  assert.equal(shouldAutoRotateRun({ ...baseIdle, prefersReducedMotion: true }), false);
+  assert.equal(
+    shouldAutoRotateRun({
+      ...baseIdle,
+      prefersReducedMotion: true,
+      forceImmediate: true,
+    }),
+    true,
+  );
+
+  // normalizeBearing wraps cleanly into (-180, 180]
+  assert.equal(normalizeBearing(0), 0);
+  assert.equal(normalizeBearing(190), -170);
+  assert.equal(normalizeBearing(-190), 170);
+  assert.equal(normalizeBearing(-180), 180);
+
+  // Zero-jump start at elapsedSec = 0 matches initial origin exactly
+  const origin3D = {
+    lng: ARCHIPELAGO_CENTER.lng,
+    lat: ARCHIPELAGO_CENTER.lat,
+    bearing: -4,
+    pitch: 44,
+    zoom: 4.18,
+  };
+  const f0 = computeIdleOrbitFrame(origin3D, 0);
+  assert.equal(f0.lng, origin3D.lng);
+  assert.equal(f0.lat, origin3D.lat);
+  assert.equal(f0.bearing, origin3D.bearing);
+  assert.equal(f0.pitch, origin3D.pitch);
+
+  // Mid-sweep frames pan smoothly around Indonesia and stay strictly within archipelago bounds
+  const fMid = computeIdleOrbitFrame(origin3D, 8);
+  assert.notEqual(fMid.bearing, origin3D.bearing);
+  assert.notEqual(fMid.lng, origin3D.lng);
+  for (let sec = 0; sec <= 60; sec += 3) {
+    const f = computeIdleOrbitFrame(origin3D, sec);
+    assert.ok(f.lng >= 98 && f.lng <= 136, `lng out of bounds at ${sec}s: ${f.lng}`);
+    assert.ok(f.lat >= -9 && f.lat <= 4, `lat out of bounds at ${sec}s: ${f.lat}`);
+    assert.ok(f.bearing >= -180 && f.bearing <= 180);
+    assert.ok(f.pitch >= 34 && f.pitch <= 60, `3D pitch out of bounds: ${f.pitch}`);
+  }
+
+  // Flat 2D choropleth origin stays flat (pitch = 0) while panning gently
+  const flat2D = computeIdleOrbitFrame({ ...origin3D, pitch: 0 }, 10);
+  assert.equal(flat2D.pitch, 0);
+});
+
+test('showcase director math: continuous camera spline, resume blend, radar pulses, 3D arc photons, and chapter progress', () => {
+  // Keyframes strictly monotonic across full duration
+  for (let i = 1; i < SHOWCASE_CAMERA_KEYFRAMES.length; i++) {
+    assert.ok(
+      SHOWCASE_CAMERA_KEYFRAMES[i].timeSec > SHOWCASE_CAMERA_KEYFRAMES[i - 1].timeSec,
+      'Showcase camera keyframes must be strictly increasing',
+    );
+  }
+
+  // Camera interpolates smoothly across entire 88.3s timeline with valid bounds & live motion
+  const camStart = interpolateShowcaseCamera(0);
+  const camMidPapua = interpolateShowcaseCamera(22.0);
+  const camMidCh4 = interpolateShowcaseCamera(53.0);
+  const camEnd = interpolateShowcaseCamera(SHOWCASE_DURATION_SEC);
+  assert.ok(camMidPapua.lng > 132, `Expected Papua sweep near >132E, got ${camMidPapua.lng}`);
+  assert.notEqual(camStart.bearing, camMidCh4.bearing);
+  assert.ok(camEnd.zoom >= 3.4 && camEnd.zoom <= 11.5);
+
+  // Resume blend smoothly interpolates between user-explored camera and showcase spline
+  const userCam = { lng: 106.8, lat: -6.2, zoom: 7.2, pitch: 52, bearing: 20 };
+  const blend0 = blendCameraStates(userCam, camMidCh4, 0);
+  const blendHalf = blendCameraStates(userCam, camMidCh4, 0.5);
+  const blend1 = blendCameraStates(userCam, camMidCh4, 1);
+  assert.equal(blend0.lng, userCam.lng);
+  assert.equal(blend1.lng, camMidCh4.lng);
+  assert.ok(blendHalf.lng > userCam.lng && blendHalf.lng < camMidCh4.lng);
+
+  // Radar pulse rings expand monotonically and fade smoothly at edges
+  const pulseEarly = computeRadarPulseRing(0.15, 6, 30);
+  const pulseLate = computeRadarPulseRing(0.85, 6, 30);
+  assert.ok(pulseLate.radius > pulseEarly.radius);
+  assert.ok(pulseEarly.alpha > pulseLate.alpha);
+
+  // 3D arc paraboloid peaks at midpoint (t = 0.5) and returns to 0 at endpoints
+  const p0 = sampleArcPoint([106.84, -6.2], [119.43, -5.14], 0, 0.42);
+  const pMid = sampleArcPoint([106.84, -6.2], [119.43, -5.14], 0.5, 0.42);
+  const p1 = sampleArcPoint([106.84, -6.2], [119.43, -5.14], 1, 0.42);
+  assert.equal(p0[2], 0);
+  assert.equal(p1[2], 0);
+  assert.ok(pMid[2] > 150000, `Expected high 3D arc summit altitude, got ${pMid[2]}`);
+
+  // Flow arc photons generate 2 active photons per arc with valid RGBA colors
+  const photons = buildFlowArcPhotons(CONNECTIVITY_ARCS.slice(0, 5), 2.4, 2);
+  assert.equal(photons.length, 10);
+  for (const ph of photons) {
+    assert.ok(ph.position[2] >= 0);
+    assert.ok(ph.color[3] >= 0 && ph.color[3] <= 255);
+  }
+
+  // Chapter progress & subtitle indexing advance cleanly across chapters
+  const ch1 = getChapterProgress(3.0);
+  const ch4 = getChapterProgress(54.0);
+  assert.equal(ch1.chapterIndex, 1);
+  assert.ok(ch1.chapterProgress > 0 && ch1.chapterProgress < 1);
+  assert.equal(ch1.subtitleIndex, 0);
+  assert.equal(ch4.chapterIndex, 4);
+  assert.ok(ch4.subtitleIndex >= 7);
+});
+
+
+
+
