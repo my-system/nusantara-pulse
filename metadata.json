@@ -1,0 +1,6 @@
+{
+  "name": "Nusantara Pulse 3D",
+  "description": "Platform analisis geospasial 3D interaktif yang memetakan paradoks kemakmuran, pembangunan manusia, dan konektivitas logistik di 38 provinsi serta 514 kabupaten/kota Indonesia.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
