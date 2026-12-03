@@ -103,49 +103,49 @@ export function ShowcaseDirector() {
   );
 
   const handleTogglePlay = useCallback(() => {
-    setIsPlaying((prev) => {
-      const next = !prev;
-      const audio = audioRef.current;
-      if (next) {
-        if (currentTimeRef.current >= duration - 0.25) {
-          handleSeek(0);
-        } else {
-          // Smoothly blend camera from Pause-then-Explore back onto documentary spline
-          notifyShowcaseResume(currentTimeRef.current);
-          syncCueAtTime(currentTimeRef.current, true);
-        }
-        if (audio) {
-          audio.playbackRate = playbackRate;
-          audio
-            .play()
-            .then(() => {
-              usingFallbackClockRef.current = false;
-              setAudioBlocked(false);
-            })
-            .catch(() => {
-              usingFallbackClockRef.current = true;
-              fallbackLastTickRef.current = performance.now();
-            });
-        }
+    const next = !isPlaying;
+    setIsPlaying(next);
+
+    const audio = audioRef.current;
+    if (next) {
+      if (currentTimeRef.current >= duration - 0.25) {
+        handleSeek(0);
       } else {
-        publishShowcaseFrame(currentTimeRef.current, false, playbackRate);
-        audio?.pause();
+        // Smoothly blend camera from Pause-then-Explore back onto documentary spline
+        notifyShowcaseResume(currentTimeRef.current);
+        syncCueAtTime(currentTimeRef.current, true);
       }
-      return next;
-    });
-  }, [duration, handleSeek, playbackRate, syncCueAtTime]);
+      if (audio) {
+        audio.playbackRate = playbackRate;
+        audio
+          .play()
+          .then(() => {
+            usingFallbackClockRef.current = false;
+            setAudioBlocked(false);
+          })
+          .catch(() => {
+            usingFallbackClockRef.current = true;
+            fallbackLastTickRef.current = performance.now();
+          });
+      }
+    } else {
+      publishShowcaseFrame(currentTimeRef.current, false, playbackRate);
+      audio?.pause();
+    }
+  }, [isPlaying, duration, handleSeek, playbackRate, syncCueAtTime]);
 
   const handleCyclePlaybackRate = useCallback(() => {
-    setPlaybackRate((prev) => {
-      const idx = PLAYBACK_RATES.indexOf(prev as (typeof PLAYBACK_RATES)[number]);
-      const next = PLAYBACK_RATES[(idx + 1) % PLAYBACK_RATES.length];
-      if (audioRef.current) {
-        audioRef.current.playbackRate = next;
-      }
-      publishShowcaseFrame(currentTimeRef.current, isPlaying, next);
-      return next;
-    });
-  }, [isPlaying]);
+    const idx = PLAYBACK_RATES.indexOf(
+      playbackRate as (typeof PLAYBACK_RATES)[number],
+    );
+    const next = PLAYBACK_RATES[(idx + 1) % PLAYBACK_RATES.length];
+    setPlaybackRate(next);
+
+    if (audioRef.current) {
+      audioRef.current.playbackRate = next;
+    }
+    publishShowcaseFrame(currentTimeRef.current, isPlaying, next);
+  }, [playbackRate, isPlaying]);
 
   const handleReplay = useCallback(() => {
     handleSeek(0);
@@ -169,23 +169,22 @@ export function ShowcaseDirector() {
   }, [handleSeek, playbackRate]);
 
   const handleToggleMute = useCallback(() => {
-    setIsMuted((prev) => {
-      const next = !prev;
-      if (audioRef.current) {
-        audioRef.current.muted = next;
-        if (!next && audioBlocked && isPlaying) {
-          audioRef.current
-            .play()
-            .then(() => {
-              usingFallbackClockRef.current = false;
-              setAudioBlocked(false);
-            })
-            .catch(() => undefined);
-        }
+    const next = !isMuted;
+    setIsMuted(next);
+
+    if (audioRef.current) {
+      audioRef.current.muted = next;
+      if (!next && audioBlocked && isPlaying) {
+        audioRef.current
+          .play()
+          .then(() => {
+            usingFallbackClockRef.current = false;
+            setAudioBlocked(false);
+          })
+          .catch(() => undefined);
       }
-      return next;
-    });
-  }, [audioBlocked, isPlaying]);
+    }
+  }, [isMuted, audioBlocked, isPlaying]);
 
   // Initialize showcase playback & runtime bridge when entering Showcase Mode
   useEffect(() => {
