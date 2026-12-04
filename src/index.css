@@ -1,15 +1,38 @@
 @import "tailwindcss";
 
 :root {
-  --bg-ocean: #060A12;
-  --bg-land: #0F172A;
-  --border-subtle: #1E293B;
-  --hud-surface: rgba(11, 17, 32, 0.86);
-  --hud-border: rgba(148, 163, 184, 0.18);
-  --accent-cyan: #06B6D4;
-  --accent-amber: #F59E0B;
-  --accent-emerald: #10B981;
-  --accent-rose: #F43F5E;
+  /* Monolith Swiss Editorial Light Surface System */
+  --surface-0: #F7F6F3;
+  --surface-1: #FFFFFF;
+  --surface-2: #F2F0EB;
+  --surface-3: #E5E4DF;
+  --surface-4: #ECEAE4;
+
+  /* Editorial Ink Hierarchy */
+  --ink-primary: #111111;
+  --ink-secondary: #3F3F46;
+  --ink-muted: #71717A;
+
+  /* Unified Monolith Light Editorial HUD & Cartography Tokens */
+  --bg-ocean: #F2EFE9;
+  --bg-land: #E7E3DA;
+  --border-subtle: #E5E4DF;
+  --border-strong: rgba(184, 101, 43, 0.45);
+  --hud-surface: rgba(255, 255, 255, 0.94);
+  --hud-border: #E5E4DF;
+
+  /* Editorial & Semantic Telemetry Accents */
+  --accent-terracotta: #B8652B;
+  --accent-terracotta-soft: rgba(184, 101, 43, 0.12);
+  --accent-cyan: #22D3EE;
+  --accent-amber: #B45309;
+  --accent-emerald: #15803D;
+  --accent-coral: #DC2626;
+  --accent-rose: #B91C1C;
+  --accent-violet: #6D28D9;
+
+  /* App Shell Rail Offset (overridden by TelemetryAppShell) */
+  --rail-offset: 0px;
 }
 
 @layer base {
@@ -17,13 +40,14 @@
   body,
   #root {
     width: 100%;
-    height: 100dvh;
+    min-height: 100dvh;
     margin: 0;
     padding: 0;
-    overflow: hidden;
-    background-color: var(--bg-ocean);
-    color: #e2e8f0;
-    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    overflow-x: hidden;
+    background-color: var(--surface-0);
+    color: var(--ink-primary);
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
   }
 
   h1,
@@ -41,11 +65,158 @@
   }
 }
 
+/* Unified Monolith Editorial Frosted White HUD panel for 3D Explorer */
 .hud-panel {
   background: var(--hud-surface);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--hud-border);
+  box-shadow: 0 2px 12px rgba(17, 17, 17, 0.055);
+  color: #111111;
+}
+
+/* Warm stone editorial canvas backdrop */
+.bg-carto-grid {
+  background-color: var(--surface-0);
+}
+
+/* Crisp Monolith Editorial White Card (1px stone border, hairline shadow) */
+.tactical-card {
+  background: #FFFFFF;
+  border: 1px solid #E5E4DF;
+  box-shadow: 0 1px 2px rgba(17, 17, 17, 0.035);
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.tactical-card:hover {
+  border-color: #D4D1C9;
+}
+
+/* Unified Monolith Swiss Editorial Light theme remap across all workspaces including /explorer */
+.editorial-workspace {
+  background-color: #F7F6F3;
+  color: #111111;
+}
+
+.editorial-workspace .text-slate-50,
+.editorial-workspace .text-slate-100,
+.editorial-workspace .text-slate-200 {
+  color: #111111;
+}
+
+.editorial-workspace .text-slate-300 {
+  color: #3F3F46;
+}
+
+.editorial-workspace .text-slate-400,
+.editorial-workspace .text-slate-500 {
+  color: #71717A;
+}
+
+.editorial-workspace .border-slate-800,
+.editorial-workspace .border-slate-800\/90,
+.editorial-workspace .border-slate-800\/80,
+.editorial-workspace .border-slate-800\/70,
+.editorial-workspace .border-slate-700,
+.editorial-workspace .border-slate-700\/80,
+.editorial-workspace .border-slate-700\/70 {
+  border-color: #E5E4DF;
+}
+
+.editorial-workspace .divide-slate-800\/70 > :not([hidden]) ~ :not([hidden]),
+.editorial-workspace .divide-slate-800\/80 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #ECEAE4;
+}
+
+.editorial-workspace .bg-slate-950,
+.editorial-workspace .bg-slate-950\/95,
+.editorial-workspace .bg-slate-950\/90,
+.editorial-workspace .bg-slate-950\/80,
+.editorial-workspace .bg-slate-950\/75,
+.editorial-workspace .bg-slate-950\/70,
+.editorial-workspace .bg-slate-950\/60,
+.editorial-workspace .bg-slate-900,
+.editorial-workspace .bg-slate-900\/95,
+.editorial-workspace .bg-slate-900\/90,
+.editorial-workspace .bg-slate-900\/80,
+.editorial-workspace .bg-slate-900\/70,
+.editorial-workspace .bg-slate-900\/60,
+.editorial-workspace .bg-slate-900\/50,
+.editorial-workspace .bg-slate-900\/45 {
+  background-color: #F7F6F3;
+}
+
+.editorial-workspace .bg-slate-800,
+.editorial-workspace .bg-slate-800\/90,
+.editorial-workspace .bg-slate-800\/80,
+.editorial-workspace .bg-slate-800\/70,
+.editorial-workspace .bg-slate-800\/60 {
+  background-color: #EFECE6;
+}
+
+.editorial-workspace .hover\:bg-slate-800\/40:hover,
+.editorial-workspace .hover\:bg-slate-800\/50:hover,
+.editorial-workspace .hover\:bg-slate-800\/60:hover,
+.editorial-workspace .hover\:bg-slate-800\/70:hover,
+.editorial-workspace .hover\:bg-slate-800\/80:hover,
+.editorial-workspace .hover\:bg-slate-900\/70:hover {
+  background-color: #F5F3EE;
+}
+
+.editorial-workspace .text-cyan-200,
+.editorial-workspace .text-cyan-300,
+.editorial-workspace .text-cyan-400 {
+  color: #B8652B;
+}
+
+.editorial-workspace .bg-cyan-500\/15,
+.editorial-workspace .bg-cyan-500\/12,
+.editorial-workspace .bg-cyan-500\/20,
+.editorial-workspace .bg-cyan-500\/10 {
+  background-color: rgba(184, 101, 43, 0.11);
+}
+
+.editorial-workspace .border-cyan-500\/50,
+.editorial-workspace .border-cyan-500\/45,
+.editorial-workspace .border-cyan-500\/40,
+.editorial-workspace .border-cyan-400\/70,
+.editorial-workspace .border-cyan-500\/30,
+.editorial-workspace .border-cyan-500\/25 {
+  border-color: rgba(184, 101, 43, 0.35);
+}
+
+.editorial-workspace .bg-cyan-400,
+.editorial-workspace .bg-cyan-500 {
+  background-color: #111111;
+  color: #FFFFFF;
+}
+
+.editorial-workspace .bg-cyan-400:hover,
+.editorial-workspace .bg-cyan-500:hover {
+  background-color: #27272A;
+}
+
+.editorial-workspace .text-emerald-300,
+.editorial-workspace .text-emerald-400 {
+  color: #15803D;
+}
+
+.editorial-workspace .text-amber-200,
+.editorial-workspace .text-amber-300,
+.editorial-workspace .text-amber-400 {
+  color: #B45309;
+}
+
+.editorial-workspace .text-rose-200,
+.editorial-workspace .text-rose-300,
+.editorial-workspace .text-rose-400 {
+  color: #B91C1C;
+}
+
+.editorial-workspace .text-violet-200,
+.editorial-workspace .text-violet-300,
+.editorial-workspace .text-violet-400 {
+  color: #6D28D9;
 }
 
 .safe-bottom {
@@ -56,40 +227,41 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Crisp dark scrollbar for drawers and tables */
+/* Crisp subtle scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: rgba(15, 23, 42, 0.4);
+  background: rgba(229, 228, 223, 0.5);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(100, 116, 139, 0.45);
+  background: rgba(161, 161, 170, 0.5);
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.65);
+  background: rgba(113, 113, 122, 0.7);
 }
 
-/* MapLibre attribution refinement — never collide with bottom mobile triggers */
+/* MapLibre attribution refinement — light editorial surface, never collide with bottom mobile nav */
 .maplibregl-ctrl-attrib {
-  background: rgba(6, 10, 18, 0.72) !important;
-  color: rgba(148, 163, 184, 0.72) !important;
+  background: rgba(255, 255, 255, 0.86) !important;
+  color: #52525B !important;
   font-size: 10px !important;
   font-family: 'JetBrains Mono', monospace !important;
+  border-top-left-radius: 6px;
 }
 
 .maplibregl-ctrl-attrib a {
-  color: rgba(148, 163, 184, 0.88) !important;
+  color: #111111 !important;
 }
 
 @media (max-width: 767px) {
   .maplibregl-ctrl-bottom-right {
-    bottom: 2px !important;
+    bottom: 62px !important;
     right: 4px !important;
     max-width: 78vw;
   }
@@ -99,6 +271,64 @@
     padding: 1px 6px !important;
     opacity: 0.78;
   }
+}
+
+/* Executive Brief Print Stylesheet for /region/:code and /methodology */
+@media print {
+  :root {
+    --rail-offset: 0px !important;
+  }
+
+  html,
+  body,
+  #root {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+  }
+
+  .no-print,
+  nav[data-shell-nav="true"] {
+    display: none !important;
+  }
+
+  .print-container {
+    margin-left: 0 !important;
+    padding: 0 !important;
+    max-width: 100% !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  .tactical-card,
+  .hud-panel {
+    background: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+    color: #0f172a !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    break-inside: avoid;
+  }
+
+  .print-text-dark {
+    color: #0f172a !important;
+  }
+}
+
+/* Subtle corridor stroke motion */
+@keyframes vector-arc-flow {
+  from {
+    stroke-dashoffset: 48;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.vector-arc-animated {
+  animation: vector-arc-flow 4.2s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

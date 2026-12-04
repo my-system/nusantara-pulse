@@ -197,19 +197,19 @@ export function WebGLFallback({
   return (
     <div
       data-testid="map-fallback-2d"
-      className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[#060A12]"
+      className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[#F2EFE9]"
     >
       {/* Mode indicator banner */}
-      <div className="pointer-events-auto fixed bottom-12 right-3 z-30 flex items-center gap-2 rounded-lg border border-slate-700/80 bg-[#0B1120]/90 px-3 py-2 text-xs text-slate-300 md:bottom-4 md:right-4">
-        <Layers className="h-3.5 w-3.5 text-cyan-400" />
-        <span className="font-mono text-[11px]">
+      <div className="hud-panel pointer-events-auto fixed bottom-12 right-3 z-30 flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-[#52525B] md:bottom-4 md:right-4">
+        <Layers className="h-3.5 w-3.5 text-[#B8652B]" />
+        <span className="font-mono text-[11px] text-[#111111]">
           {reason ?? 'Mode Peta Vektor 2D Ringan'}
         </span>
         {canRestore3D && onRestore3D && (
           <button
             type="button"
             onClick={onRestore3D}
-            className="ml-2 inline-flex min-h-[36px] items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1 text-[11px] font-medium text-cyan-300 transition-colors hover:bg-cyan-500/25"
+            className="ml-2 inline-flex min-h-[36px] items-center gap-1 rounded bg-[#111111] px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-[#27272A]"
           >
             <RotateCcw className="h-3 w-3" />
             Aktifkan 3D

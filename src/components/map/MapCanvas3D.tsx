@@ -410,6 +410,11 @@ export function MapCanvas3D() {
           } catch {
             // ignore cleanup errors
           }
+          try {
+            (overlay as unknown as { finalize?: () => void }).finalize?.();
+          } catch {
+            // ignore finalize errors
+          }
         }
         map?.remove();
         mapRef.current = null;
@@ -716,10 +721,10 @@ export function MapCanvas3D() {
       getColor: (d): RGBA =>
         d.isEquator
           ? isProjected
-            ? [186, 132, 42, 165]
-            : [20, 148, 184, 155]
-          : [22, 39, 68, 105],
-      getWidth: (d) => (d.isEquator ? 1.5 : 0.75),
+            ? [180, 83, 9, 145]
+            : [184, 101, 43, 132]
+          : [17, 17, 17, 22],
+      getWidth: (d) => (d.isEquator ? 1.4 : 0.75),
     });
 
     const coastalHaloLayer = new GeoJsonLayer<RegionGeoFeature['properties']>({
@@ -729,11 +734,11 @@ export function MapCanvas3D() {
       stroked: true,
       filled: true,
       extruded: false,
-      lineWidthMinPixels: spatialLevel === 'province' ? 2.4 : 1.5,
+      lineWidthMinPixels: spatialLevel === 'province' ? 2.2 : 1.4,
       getFillColor: (): RGBA =>
-        vizMode === 'flow' ? [12, 24, 46, 200] : [13, 30, 56, 225],
+        vizMode === 'flow' ? [232, 228, 220, 220] : [235, 231, 223, 235],
       getLineColor: (): RGBA =>
-        isProjected ? [245, 158, 11, 74] : [14, 165, 233, 82],
+        isProjected ? [180, 83, 9, 72] : [120, 113, 108, 68],
       updateTriggers: {
         getFillColor: [vizMode],
         getLineColor: [isProjected],
@@ -751,16 +756,16 @@ export function MapCanvas3D() {
         : geoData) as unknown as GeoJSON.FeatureCollection,
       pickable: true,
       autoHighlight: true,
-      highlightColor: [255, 255, 255, 68],
+      highlightColor: [17, 17, 17, 36],
       stroked: true,
       filled: true,
       extruded: isExtruded,
       wireframe: false,
       material: {
-        ambient: 0.34,
-        diffuse: 0.74,
-        shininess: 44,
-        specularColor: [74, 142, 196],
+        ambient: 0.42,
+        diffuse: 0.72,
+        shininess: 32,
+        specularColor: [248, 244, 238],
       },
       transitions: {
         getElevation: {
@@ -772,7 +777,7 @@ export function MapCanvas3D() {
           easing: (t: number) => 1 - Math.pow(1 - t, 3),
         },
       },
-      lineWidthMinPixels: spatialLevel === 'province' ? 1.25 : 0.72,
+      lineWidthMinPixels: spatialLevel === 'province' ? 1.2 : 0.7,
       getFillColor: (f): RGBA => {
         const code = f.properties?.bpsCode ?? '';
         const rec = recordMap.get(code);
@@ -783,13 +788,13 @@ export function MapCanvas3D() {
           (legendMatchSet && !legendMatchSet.has(code)) ||
           (binMatchSet && !binMatchSet.has(code));
 
-        if (isSelected) return [56, 224, 248, 252];
+        if (isSelected) return [184, 101, 43, 252];
 
         if (vizMode === 'flow') {
           if (highlightSet?.has(code) || hubCodesSet.has(code)) {
-            return [28, 66, 114, 240];
+            return [209, 198, 184, 246];
           }
-          return [16, 28, 52, 212];
+          return [229, 225, 217, 232];
         }
 
         if (!rec) return NO_DATA_RGBA;
@@ -806,7 +811,7 @@ export function MapCanvas3D() {
             pRatio,
             sRatio,
             secondaryIndicator.polarity,
-            dimmed ? 46 : 242,
+            dimmed ? 46 : 244,
           );
         }
 
@@ -819,27 +824,27 @@ export function MapCanvas3D() {
           primaryStats.min,
           primaryStats.max,
           primaryIndicator.polarity,
-          dimmed ? 46 : 242,
+          dimmed ? 46 : 244,
           primaryStats,
           colorScaleMode,
         );
       },
       getLineColor: (f): RGBA => {
         const code = f.properties?.bpsCode ?? '';
-        if (selectedRegionCode === code) return [255, 255, 255, 255];
-        if (highlightSet?.has(code)) return [34, 211, 238, 250];
+        if (selectedRegionCode === code) return [17, 17, 17, 255];
+        if (highlightSet?.has(code)) return [184, 101, 43, 250];
         if (legendMatchSet?.has(code) || binMatchSet?.has(code)) {
-          return [240, 249, 255, 235];
+          return [17, 17, 17, 225];
         }
-        if (quadrantMatchSet?.has(code)) return [52, 211, 153, 225];
+        if (quadrantMatchSet?.has(code)) return [5, 150, 105, 230];
         if (isProjected) {
           return spatialLevel === 'province'
-            ? [232, 180, 92, 200]
-            : [192, 146, 72, 172];
+            ? [255, 251, 245, 215]
+            : [255, 251, 245, 175];
         }
         return spatialLevel === 'province'
-          ? [136, 190, 236, 195]
-          : [96, 144, 188, 165];
+          ? [255, 255, 255, 210]
+          : [255, 255, 255, 165];
       },
       getElevation: (f): number => computeElevation(f.properties?.bpsCode ?? ''),
       updateTriggers: {
@@ -971,7 +976,7 @@ export function MapCanvas3D() {
           radiusUnits: 'pixels',
           getPosition: (d) => d.position,
           getRadius: 15,
-          getLineColor: [34, 211, 238, 235],
+          getLineColor: [17, 17, 17, 235],
           lineWidthMinPixels: 2.2,
         }),
       );
@@ -1009,7 +1014,7 @@ export function MapCanvas3D() {
             widthUnits: 'pixels',
             getSourcePosition: (d) => d.basePos,
             getTargetPosition: (d) => d.topPos,
-            getColor: isProjected ? [251, 191, 36, 230] : [56, 224, 248, 230],
+            getColor: isProjected ? [180, 83, 9, 235] : [17, 17, 17, 225],
             getWidth: 1.8,
           }),
           new ScatterplotLayer<CalloutPinItem>({
@@ -1021,8 +1026,8 @@ export function MapCanvas3D() {
             radiusUnits: 'pixels',
             getPosition: (d) => d.basePos,
             getRadius: 4.2,
-            getFillColor: isProjected ? [251, 191, 36, 255] : [34, 211, 238, 255],
-            getLineColor: [6, 10, 18, 240],
+            getFillColor: isProjected ? [180, 83, 9, 255] : [184, 101, 43, 255],
+            getLineColor: [255, 255, 255, 245],
             lineWidthMinPixels: 1.4,
           }),
           new TextLayer<CalloutPinItem>({
@@ -1035,13 +1040,13 @@ export function MapCanvas3D() {
             sizeUnits: 'pixels',
             background: true,
             backgroundPadding: [7, 3, 7, 3],
-            getBackgroundColor: [7, 13, 25, 236],
-            getBorderColor: isProjected ? [245, 158, 11, 210] : [34, 211, 238, 210],
+            getBackgroundColor: [255, 255, 255, 246],
+            getBorderColor: isProjected ? [180, 83, 9, 220] : [17, 17, 17, 210],
             getBorderWidth: 1,
             getPosition: (d) => d.labelPos,
             getText: (d) => d.label,
             getSize: 10.5,
-            getColor: [241, 245, 249, 255],
+            getColor: [17, 17, 17, 255],
             getTextAnchor: 'middle',
             getAlignmentBaseline: 'bottom',
           }),
@@ -1068,9 +1073,9 @@ export function MapCanvas3D() {
           background: true,
           backgroundPadding: [5, 2, 5, 2],
           getBackgroundColor: (d): RGBA =>
-            d.kind === 'island' ? [5, 10, 22, 184] : [0, 0, 0, 0],
-          outlineWidth: 3,
-          outlineColor: [5, 10, 20, 235],
+            d.kind === 'island' ? [255, 255, 255, 228] : [0, 0, 0, 0],
+          outlineWidth: 2.5,
+          outlineColor: [242, 239, 233, 235],
           sizeUnits: 'pixels',
           getPosition: (d) =>
             d.kind === 'island'
@@ -1081,13 +1086,13 @@ export function MapCanvas3D() {
           getColor: (d): RGBA => {
             if (d.kind === 'equator') {
               return isProjected
-                ? [245, 180, 72, 185]
-                : [56, 189, 248, 175];
+                ? [180, 83, 9, 210]
+                : [184, 101, 43, 200];
             }
             if (d.kind === 'island') {
-              return [240, 247, 255, 235];
+              return [17, 17, 17, 242];
             }
-            return [128, 166, 206, 148];
+            return [102, 102, 110, 185];
           },
           getTextAnchor: 'middle',
           getAlignmentBaseline: 'center',
@@ -1192,8 +1197,8 @@ export function MapCanvas3D() {
 
       const pulseData: PulseRingDatum[] = [];
       const baseRgb: [number, number, number] = isProjected
-        ? [251, 191, 36]
-        : [34, 211, 238];
+        ? [180, 83, 9]
+        : [184, 101, 43];
 
       for (let i = 0; i < Math.min(5, deps.highlightedCodes.length); i++) {
         const rec = deps.recordMap.get(deps.highlightedCodes[i]);
@@ -1292,8 +1297,8 @@ export function MapCanvas3D() {
           radiusUnits: 'pixels',
           getPosition: (d) => d.position,
           getRadius: 11,
-          getLineColor: [251, 191, 36, 235],
-          lineWidthMinPixels: 2,
+          getLineColor: [184, 101, 43, 240],
+          lineWidthMinPixels: 2.2,
         }),
       );
     }
@@ -1401,18 +1406,18 @@ export function MapCanvas3D() {
         }
         setTooltip(null);
       }}
-      className="relative h-full w-full overflow-hidden bg-[#050914]"
+      className="relative h-full w-full overflow-hidden bg-[#F2EFE9]"
     >
       {/* Dedicated empty mount div for MapLibre WebGL canvas */}
       <div ref={containerRef} className="h-full w-full cursor-crosshair" />
 
-      {/* Subtle Atmospheric Oceanic Vignette framing the Indonesian Archipelago */}
+      {/* Subtle Warm Alabaster Editorial Vignette framing the Indonesian Archipelago */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 z-[5]"
         style={{
           background:
-            'radial-gradient(ellipse 84% 78% at 54% 52%, rgba(6, 182, 212, 0.04) 0%, rgba(5, 9, 20, 0) 58%, rgba(3, 6, 14, 0.62) 100%)',
+            'radial-gradient(ellipse 88% 82% at 54% 52%, rgba(255, 255, 255, 0) 60%, rgba(220, 214, 203, 0.36) 100%)',
         }}
       />
 

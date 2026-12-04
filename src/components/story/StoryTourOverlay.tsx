@@ -65,7 +65,7 @@ export function StoryTourOverlay() {
     <section
       aria-label={`Babak Presentasi ${chapter.stepNumber} dari ${total}`}
       data-testid="story-tour-overlay"
-      className="safe-bottom pointer-events-none fixed inset-x-0 bottom-0 z-30 p-3 md:inset-x-auto md:bottom-5 md:left-5 md:p-0"
+      className="safe-bottom pointer-events-none fixed inset-x-0 bottom-[60px] z-30 p-3 md:inset-x-auto md:bottom-5 md:left-[calc(var(--rail-offset,0px)+20px)] md:p-0"
     >
       <div className="hud-panel pointer-events-auto w-full max-w-[460px] rounded-2xl p-4 shadow-2xl md:p-5">
         {/* Step Progress Bar */}

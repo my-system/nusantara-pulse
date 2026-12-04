@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef } from 'react';
+import { useNavigate } from 'react-router';
 import {
   ArrowDownRight,
   ArrowUpRight,
   Crosshair,
+  FileText,
   GitCompareArrows,
   X,
 } from 'lucide-react';
@@ -43,6 +45,7 @@ export function RegionalIntelligenceDrawer() {
   const selectRegion = useTelemetryStore((s) => s.selectRegion);
   const flyToCamera = useTelemetryStore((s) => s.flyToCamera);
   const toggleCompareRegion = useTelemetryStore((s) => s.toggleCompareRegion);
+  const navigate = useNavigate();
   const setAnalyticsLabOpen = useTelemetryStore((s) => s.setAnalyticsLabOpen);
   const setActiveAnalyticsTab = useTelemetryStore((s) => s.setActiveAnalyticsTab);
 
@@ -296,14 +299,14 @@ export function RegionalIntelligenceDrawer() {
       {/* Scrollable Body */}
       <div className="flex-1 space-y-4 overflow-y-auto overscroll-contain touch-pan-y px-4 py-4">
         {/* Primary KPI & Rankings */}
-        <div className="rounded-lg border border-slate-800/90 bg-slate-900/60 p-3.5">
-          <div className="flex items-center justify-between text-[11px] text-slate-400">
-            <span>{primaryInd.label}</span>
+        <div className="rounded-xl border border-[#E5E4DF] bg-[#F7F6F3] p-3.5">
+          <div className="flex items-center justify-between text-[11px] text-[#6B6B73]">
+            <span className="font-medium text-[#27272A]">{primaryInd.label}</span>
             <span
-              className={`font-mono ${
+              className={`font-mono font-medium ${
                 isProjectedYear(activeYear)
-                  ? 'text-amber-300'
-                  : 'text-slate-400'
+                  ? 'text-[#9A4E1C]'
+                  : 'text-[#6B6B73]'
               }`}
             >
               {activeYear} · {isProjectedYear(activeYear) ? 'Proyeksi' : 'Historis'}
@@ -311,23 +314,23 @@ export function RegionalIntelligenceDrawer() {
           </div>
 
           <div className="mt-1.5 flex items-baseline justify-between gap-2">
-            <div className="font-mono text-2xl font-semibold text-slate-100 tabular-nums">
+            <div className="font-mono text-2xl font-bold text-[#111111] tabular-nums">
               {Number.isFinite(ranking.value) ? (
                 <>
                   {formatMetricValue(ranking.value, primaryInd)}
-                  <span className="ml-1.5 text-xs font-normal text-slate-400">
+                  <span className="ml-1.5 text-xs font-normal text-[#6B6B73]">
                     {primaryInd.unit}
                   </span>
                 </>
               ) : (
-                <span className="text-base text-slate-400">Data Tidak Tersedia</span>
+                <span className="text-base text-[#6B6B73]">Data Tidak Tersedia</span>
               )}
             </div>
 
             {ranking.yoyPercent !== null && Number.isFinite(ranking.yoyPercent) && (
               <div
-                className={`flex items-center gap-0.5 font-mono text-xs font-medium tabular-nums ${
-                  yoyPositive ? 'text-emerald-400' : 'text-rose-400'
+                className={`flex items-center gap-0.5 font-mono text-xs font-semibold tabular-nums ${
+                  yoyPositive ? 'text-emerald-700' : 'text-rose-700'
                 }`}
               >
                 {ranking.yoyDelta !== null && ranking.yoyDelta >= 0 ? (
@@ -341,32 +344,32 @@ export function RegionalIntelligenceDrawer() {
             )}
           </div>
 
-          <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-800 pt-2.5">
+          <div className="mt-3 grid grid-cols-3 gap-2 border-t border-[#E5E4DF] pt-2.5">
             <div>
-              <div className="text-[10px] text-slate-400">Peringkat Nasional</div>
-              <div className="mt-0.5 font-mono text-sm font-semibold text-cyan-300 tabular-nums">
+              <div className="text-[10px] font-medium text-[#6B6B73]">Peringkat Nasional</div>
+              <div className="mt-0.5 font-mono text-sm font-bold text-[#B8652B] tabular-nums">
                 #{ranking.nationalRank}
-                <span className="text-[11px] font-normal text-slate-500">
+                <span className="text-[11px] font-normal text-[#71717A]">
                   /{ranking.nationalTotal}
                 </span>
               </div>
             </div>
             <div>
-              <div className="text-[10px] text-slate-400">
+              <div className="text-[10px] font-medium text-[#6B6B73]">
                 {record.level === 'regency' ? 'Di Provinsi' : `Di ${record.islandGroup}`}
               </div>
-              <div className="mt-0.5 font-mono text-sm font-semibold text-slate-100 tabular-nums">
+              <div className="mt-0.5 font-mono text-sm font-bold text-[#111111] tabular-nums">
                 {record.level === 'regency' ? (
                   <>
                     #{ranking.provinceRank}
-                    <span className="text-[11px] font-normal text-slate-500">
+                    <span className="text-[11px] font-normal text-[#71717A]">
                       /{ranking.provinceTotal}
                     </span>
                   </>
                 ) : (
                   <>
                     #{ranking.islandRank}
-                    <span className="text-[11px] font-normal text-slate-500">
+                    <span className="text-[11px] font-normal text-[#71717A]">
                       /{ranking.islandTotal}
                     </span>
                   </>
@@ -374,14 +377,14 @@ export function RegionalIntelligenceDrawer() {
               </div>
             </div>
             <div>
-              <div className="text-[10px] text-slate-400">Z-Score</div>
+              <div className="text-[10px] font-medium text-[#6B6B73]">Z-Score</div>
               <div
-                className={`mt-0.5 font-mono text-sm font-semibold tabular-nums ${
+                className={`mt-0.5 font-mono text-sm font-bold tabular-nums ${
                   ranking.zScore >= 1
-                    ? 'text-amber-300'
+                    ? 'text-[#B8652B]'
                     : ranking.zScore <= -1
-                      ? 'text-rose-400'
-                      : 'text-slate-200'
+                      ? 'text-rose-700'
+                      : 'text-[#111111]'
                 }`}
               >
                 {ranking.zScore >= 0 ? '+' : ''}
@@ -394,17 +397,17 @@ export function RegionalIntelligenceDrawer() {
         {/* ECharts Sparkline 2022-2030 (Historis + Proyeksi) */}
         <div>
           <div className="mb-1.5 flex items-center justify-between text-xs">
-            <span className="font-medium text-slate-200">
+            <span className="font-semibold text-[#111111]">
               Tren Historis & Proyeksi (2022–2030)
             </span>
-            <span className="font-mono text-[10px] text-slate-400">
-              <span className="text-cyan-400">━</span> Hist ·{' '}
-              <span className="text-amber-400">┄</span> Proy
+            <span className="font-mono text-[10px] text-[#6B6B73]">
+              <span className="text-[#111111]">━</span> Hist ·{' '}
+              <span className="text-[#B8652B]">┄</span> Proy
             </span>
           </div>
           <div
             ref={sparklineRef}
-            className="h-[132px] w-full rounded-lg border border-slate-800/80 bg-slate-950/60"
+            className="h-[132px] w-full rounded-lg border border-[#E5E4DF] bg-white"
           />
         </div>
 
@@ -439,16 +442,16 @@ export function RegionalIntelligenceDrawer() {
                     </span>
                   </span>
                 </div>
-                <div className="relative h-2 w-full overflow-hidden rounded-full bg-slate-800/90">
+                <div className="relative h-2 w-full overflow-hidden rounded-full bg-[#E5E4DF]">
                   <div
                     className={`h-full rounded-full ${
-                      item.isFavorable ? 'bg-cyan-500' : 'bg-amber-500'
+                      item.isFavorable ? 'bg-[#111111]' : 'bg-[#B8652B]'
                     }`}
                     style={{ width: `${item.ratio}%` }}
                   />
                   <div
                     title={`Median: ${formatMetricValue(item.median, item.ind)}`}
-                    className="absolute bottom-0 top-0 w-0.5 bg-slate-200/80"
+                    className="absolute bottom-0 top-0 w-0.5 bg-[#111111] ring-1 ring-white"
                     style={{ left: `${item.medianPos}%` }}
                   />
                 </div>
@@ -458,10 +461,10 @@ export function RegionalIntelligenceDrawer() {
         </div>
 
         {/* Telemetry Auto-Insight */}
-        <div className="rounded-lg border border-slate-700/70 bg-slate-900/80 p-3.5">
-          <div className="mb-1.5 flex items-center justify-between text-xs font-medium text-cyan-300">
+        <div className="rounded-lg border border-[#E5E4DF] bg-[#F7F6F3] p-3.5">
+          <div className="mb-1.5 flex items-center justify-between text-xs font-semibold text-[#111111]">
             <span>Analisis Statistik Otomatis</span>
-            <span className="font-mono text-[10px] text-slate-400">
+            <span className="font-mono text-[10px] font-medium text-[#B8652B]">
               {ranking.outlierStatus === 'high-outlier'
                 ? 'High Outlier'
                 : ranking.outlierStatus === 'low-outlier'
@@ -469,40 +472,52 @@ export function RegionalIntelligenceDrawer() {
                   : 'Distribusi Normal'}
             </span>
           </div>
-          <p className="text-xs leading-relaxed text-slate-300">{insightText}</p>
+          <p className="text-xs leading-relaxed text-[#52525B]">{insightText}</p>
         </div>
       </div>
 
       {/* Action Footer */}
-      <div className="grid grid-cols-2 gap-2 border-t border-slate-800/90 p-3">
+      <div className="space-y-2 border-t border-[#E5E4DF] p-3">
         <button
           type="button"
-          onClick={() =>
-            flyToCamera({
-              lng: record.centroid[0],
-              lat: record.centroid[1],
-              zoom: record.level === 'regency' ? 7.8 : 6.2,
-              pitch: 50,
-            })
-          }
-          className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900/80 px-3 text-xs font-medium text-slate-200 transition-colors hover:border-cyan-500/50 hover:text-cyan-300"
+          data-testid="open-full-dossier-btn"
+          onClick={() => navigate(`/region/${record.bpsCode}`)}
+          className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-[#B8652B]/40 bg-[#B8652B]/10 px-3 text-xs font-semibold text-[#9A4E1C] transition-colors hover:border-[#B8652B] hover:bg-[#B8652B]/15"
         >
-          <Crosshair className="h-3.5 w-3.5" />
-          Fokus Kamera
+          <FileText className="h-3.5 w-3.5 text-[#B8652B]" />
+          <span>Buka Dossier Lengkap →</span>
         </button>
 
-        <button
-          type="button"
-          onClick={handleAddAndCompare}
-          className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors ${
-            isInCompare
-              ? 'border border-emerald-500/50 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
-              : 'bg-cyan-500 text-slate-950 hover:bg-cyan-400'
-          }`}
-        >
-          <GitCompareArrows className="h-3.5 w-3.5" />
-          {isInCompare ? 'Lihat Perbandingan' : 'Bandingkan'}
-        </button>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              flyToCamera({
+                lng: record.centroid[0],
+                lat: record.centroid[1],
+                zoom: record.level === 'regency' ? 7.8 : 6.2,
+                pitch: 50,
+              })
+            }
+            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-[#E5E4DF] bg-white px-3 text-xs font-semibold text-[#111111] transition-colors hover:border-[#111111]/40 hover:bg-[#F7F6F3]"
+          >
+            <Crosshair className="h-3.5 w-3.5" />
+            Fokus Kamera
+          </button>
+
+          <button
+            type="button"
+            onClick={handleAddAndCompare}
+            className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors ${
+              isInCompare
+                ? 'border border-emerald-600/40 bg-emerald-500/10 text-emerald-800 hover:bg-emerald-500/15'
+                : 'bg-[#111111] text-white hover:bg-[#27272A]'
+            }`}
+          >
+            <GitCompareArrows className="h-3.5 w-3.5" />
+            {isInCompare ? 'Lihat Perbandingan' : 'Bandingkan'}
+          </button>
+        </div>
       </div>
     </aside>
   );

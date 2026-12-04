@@ -65,6 +65,20 @@ import {
   type AutoRotateEligibility,
 } from '../utils/cameraOrbit';
 import {
+  buildCompareUrl,
+  buildExplorerUrl,
+  parseCompareCodes,
+  parseExplorerSearchParams,
+} from '../utils/urlState';
+import {
+  buildRegionalDossier,
+  findStatisticalPeers,
+} from './peerMatcher';
+import {
+  computeEmpiricalElasticities,
+  simulatePolicyScenario,
+} from './simulationEngine';
+import {
   SHOWCASE_CAMERA_KEYFRAMES,
   blendCameraStates,
   buildFlowArcPhotons,
@@ -689,6 +703,74 @@ test('showcase director math: continuous camera spline, resume blend, radar puls
   assert.equal(ch4.chapterIndex, 4);
   assert.ok(ch4.subtitleIndex >= 7);
 });
+
+test('v2.0 urlState parses and builds explorer & compare query URLs safely', () => {
+  const parsed = parseExplorerSearchParams(
+    '?focus=7206&mode=bivariate&year=2030&metric=pdrb_per_kapita&secondary=ipm&level=regency&showcase=1',
+  );
+  assert.equal(parsed.focus, '7206');
+  assert.equal(parsed.mode, 'bivariate');
+  assert.equal(parsed.year, 2030);
+  assert.equal(parsed.metric, 'pdrb_per_kapita');
+  assert.equal(parsed.secondary, 'ipm');
+  assert.equal(parsed.level, 'regency');
+  assert.equal(parsed.showcase, true);
+
+  const built = buildExplorerUrl({
+    focus: '9524',
+    mode: 'extrusion',
+    year: 2025,
+    metric: 'ipm',
+    level: 'regency',
+  });
+  assert.ok(built.startsWith('/explorer?'));
+  assert.ok(built.includes('focus=9524'));
+
+  const codes = parseCompareCodes('?codes=7206, 3171, 7206, 9409, invalid!!, 9524');
+  assert.deepEqual(codes, ['7206', '3171', '9409', '9524']);
+  assert.equal(buildCompareUrl(['7206', '3171']), '/compare?codes=7206,3171');
+});
+
+test('v2.0 peerMatcher finds Z-score peers and builds complete RegionalDossier', () => {
+  const peers = findStatisticalPeers(REGENCIES_DATA, '7206', undefined, 2025, 5);
+  assert.equal(peers.length, 5);
+  assert.ok(peers.every((p) => p.record.bpsCode !== '7206'));
+  assert.ok(peers[0].similarityScore >= peers[4].similarityScore);
+
+  const dossier = buildRegionalDossier('7206', 2025);
+  assert.ok(dossier);
+  assert.equal(dossier.record.bpsCode, '7206');
+  assert.equal(dossier.metrics.length, INDICATORS.length);
+  assert.equal(dossier.peers.length, 5);
+  assert.ok(dossier.historicalSeries.ipm.years.length === AVAILABLE_YEARS.length);
+  assert.equal(buildRegionalDossier('9999', 2025), null);
+});
+
+test('v2.0 simulationEngine computes empirical OLS elasticities and realistic What-If deltas', () => {
+  const elasticities = computeEmpiricalElasticities(REGENCIES_DATA, 2025);
+  assert.equal(elasticities.sampleSize, 514);
+  assert.ok(elasticities.slopeIpmPerConnectivity > 0);
+  assert.ok(elasticities.slopeIpmPerInfra > 0);
+
+  const baseline = simulatePolicyScenario(
+    REGENCIES_DATA,
+    '9524',
+    { connectivityPct: 0, infrastructurePct: 0, nonMigasPct: 0, disasterRiskPct: 0 },
+    2025,
+  );
+  const boosted = simulatePolicyScenario(
+    REGENCIES_DATA,
+    '9524',
+    { connectivityPct: 25, infrastructurePct: 25, nonMigasPct: 20, disasterRiskPct: -20 },
+    2025,
+  );
+  assert.ok(baseline && boosted);
+  assert.equal(baseline.metrics.ipm.delta, 0);
+  assert.ok(boosted.metrics.ipm.after > boosted.metrics.ipm.before);
+  assert.ok(boosted.metrics.kemiskinan.after <= boosted.metrics.kemiskinan.before);
+  assert.ok(boosted.metrics.ipm.rankDelta >= 0);
+});
+
 
 
 

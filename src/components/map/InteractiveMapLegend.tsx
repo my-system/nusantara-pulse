@@ -187,19 +187,19 @@ export function InteractiveMapLegend() {
           />
         ) : (
           <div className="space-y-1.5">
-            <div className="relative h-2.5 w-full overflow-hidden rounded-full border border-slate-700/80">
+            <div className="relative h-2.5 w-full overflow-hidden rounded-full border border-[#E5E4DF]">
               <div
                 className="h-full w-full"
                 style={{ background: gradientCss }}
               />
               <div
-                className="absolute inset-y-0 w-0.5 bg-white"
+                className="absolute inset-y-0 w-0.5 bg-[#111111] ring-1 ring-white"
                 style={{ left: `${medianPct}%` }}
               />
             </div>
-            <div className="flex items-center justify-between font-mono text-[9px] tabular-nums text-slate-300">
+            <div className="flex items-center justify-between font-mono text-[9px] tabular-nums text-[#52525B]">
               <span>{formatMetricValue(primaryStats.min, primaryInd)}</span>
-              <span className="text-slate-400">
+              <span className="text-[#111111]">
                 Med {formatMetricValue(primaryStats.median, primaryInd)}
               </span>
               <span>{formatMetricValue(primaryStats.max, primaryInd)}</span>
@@ -227,7 +227,7 @@ export function InteractiveMapLegend() {
   }
 
   const legendBody = (
-    <div className="space-y-2.5">
+    <div className="space-y-2">
       {/* Bivariate 3x3 Interactive Matrix OR 1D Continuous Ramp + 5-Tier Markers */}
       {isBivariate ? (
         <BivariateMatrixLegend
@@ -241,9 +241,9 @@ export function InteractiveMapLegend() {
         />
       ) : (
         <>
-          <div className="space-y-1.5">
+          <div className="space-y-1">
             {colorScaleMode !== 'standard' && (
-              <div className="flex items-center justify-between rounded border border-slate-800 bg-slate-950/70 px-2 py-0.5 font-mono text-[9px] text-cyan-300">
+              <div className="flex items-center justify-between rounded border border-[#E5E4DF] bg-[#F7F6F3] px-2 py-0.5 font-mono text-[9px] font-medium text-[#9A4E1C]">
                 <span>
                   {colorScaleMode === 'diverging'
                     ? 'Skala Diverging (Δ vs Median Nasional)'
@@ -259,11 +259,11 @@ export function InteractiveMapLegend() {
                   className="pointer-events-none absolute -top-0.5 z-20 -translate-x-1/2 transition-all duration-150"
                   style={{ left: `${regionMarker.perceptualPercent}%` }}
                 >
-                  <div className="h-2 w-2 rotate-45 border border-slate-950 bg-white shadow-[0_0_8px_rgba(255,255,255,0.95)]" />
+                  <div className="h-2 w-2 rotate-45 border border-white bg-[#111111] shadow-sm" />
                 </div>
               )}
 
-              <div className="relative h-3.5 w-full overflow-hidden rounded-full border border-slate-700/80 shadow-inner">
+              <div className="relative h-3 w-full overflow-hidden rounded-full border border-[#D6D3CB]">
                 <div
                   className="h-full w-full"
                   style={{ background: gradientCss }}
@@ -284,12 +284,12 @@ export function InteractiveMapLegend() {
                           tier.minVal,
                           primaryInd,
                         )} hingga ${formatMetricValue(tier.maxVal, primaryInd)} ${primaryInd.unit}`}
-                        className={`h-full border-r border-slate-950/35 last:border-r-0 transition-all focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white ${
+                        className={`h-full border-r border-white/40 last:border-r-0 transition-all focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#111111] ${
                           isSelected
-                            ? 'bg-white/20 ring-1 ring-inset ring-white'
+                            ? 'bg-[#111111]/15 ring-1 ring-inset ring-[#111111]'
                             : isHovered
-                              ? 'bg-white/15'
-                              : 'hover:bg-white/10'
+                              ? 'bg-white/25'
+                              : 'hover:bg-white/15'
                         }`}
                       />
                     );
@@ -297,15 +297,15 @@ export function InteractiveMapLegend() {
                 </div>
                 <div
                   title={`Median Nasional: ${formatMetricValue(primaryStats.median, primaryInd)} ${primaryInd.unit}`}
-                  className="pointer-events-none absolute inset-y-0 z-10 w-0.5 -translate-x-1/2 bg-white/95 shadow-[0_0_6px_rgba(255,255,255,0.8)]"
+                  className="pointer-events-none absolute inset-y-0 z-10 w-0.5 -translate-x-1/2 bg-[#111111] ring-1 ring-white/90"
                   style={{ left: `${medianPct}%` }}
                 />
               </div>
             </div>
 
-            <div className="flex items-center justify-between font-mono text-[10px] tabular-nums text-slate-400">
+            <div className="flex items-center justify-between font-mono text-[10px] tabular-nums text-[#6B6B73]">
               <span>{formatMetricValue(primaryStats.min, primaryInd)}</span>
-              <span className="text-[9px] text-slate-300">
+              <span className="text-[9px] font-semibold text-[#111111]">
                 Med {formatMetricValue(primaryStats.median, primaryInd)}
               </span>
               <span>{formatMetricValue(primaryStats.max, primaryInd)}</span>
@@ -314,9 +314,9 @@ export function InteractiveMapLegend() {
 
           {/* Interactive 5-Tier Index Markers */}
           <div className="space-y-1">
-            <div className="flex items-center justify-between text-[10px] text-slate-400">
+            <div className="flex items-center justify-between text-[10px] text-[#6B6B73]">
               <span>Indeks Kelas (klik untuk filter)</span>
-              <span className="font-mono text-[9px] text-slate-500">
+              <span className="font-mono text-[9px] text-[#71717A]">
                 {spatialLevel === 'province' ? 'Prov' : 'Kab/Kota'}
               </span>
             </div>
@@ -341,17 +341,17 @@ export function InteractiveMapLegend() {
                     onMouseEnter={() => setHoveredLegendTier(tier.index)}
                     onMouseLeave={() => setHoveredLegendTier(null)}
                     aria-pressed={isSelected}
-                    className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-md border px-2 py-1 text-left transition-all md:min-h-[26px] ${
+                    className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-md border px-2 py-0.5 text-left transition-all md:min-h-[24px] ${
                       isSelected
-                        ? 'border-cyan-400/70 bg-cyan-500/15 text-slate-100'
+                        ? 'border-[#111111] bg-[#111111] text-white'
                         : isHovered
-                          ? 'border-slate-600/80 bg-slate-800/70 text-slate-100'
-                          : 'border-transparent bg-slate-900/45 text-slate-300 hover:border-slate-800 hover:bg-slate-800/50'
+                          ? 'border-[#D6D3CB] bg-[#F2F0EB] text-[#111111]'
+                          : 'border-transparent bg-[#F7F6F3]/80 text-[#27272A] hover:border-[#E5E4DF] hover:bg-[#F2F0EB]'
                     } ${isDimmed ? 'opacity-45' : 'opacity-100'}`}
                   >
                     <span className="flex min-w-0 items-center gap-2">
                       <span
-                        className="h-2.5 w-2.5 shrink-0 rounded-[3px] border border-white/15"
+                        className="h-2.5 w-2.5 shrink-0 rounded-[3px] border border-black/15"
                         style={{ backgroundColor: tier.swatchCss }}
                       />
                       <span className="truncate text-[11px] font-medium">
@@ -359,15 +359,15 @@ export function InteractiveMapLegend() {
                       </span>
                     </span>
                     <span className="flex shrink-0 items-center gap-2 font-mono text-[10px] tabular-nums">
-                      <span className="text-slate-400">
+                      <span className={isSelected ? 'text-white/75' : 'text-[#6B6B73]'}>
                         {formatMetricValue(tier.minVal, primaryInd)}–
                         {formatMetricValue(tier.maxVal, primaryInd)}
                       </span>
                       <span
                         className={`min-w-[20px] rounded px-1 text-right text-[10px] font-semibold ${
                           isSelected
-                            ? 'bg-cyan-400/20 text-cyan-200'
-                            : 'text-slate-200'
+                            ? 'bg-white/15 text-white'
+                            : 'text-[#111111]'
                         }`}
                       >
                         {tier.count}
@@ -435,24 +435,24 @@ export function InteractiveMapLegend() {
 
       {/* Live Hovered / Selected Region Readout */}
       {regionMarker && !isBivariate && (
-        <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-700/80 bg-slate-950/75 px-2.5 py-1.5">
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-[#E5E4DF] bg-[#F7F6F3] px-2.5 py-1">
           <div className="flex min-w-0 items-center gap-2">
             <span
-              className="h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-white/40"
+              className="h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-white"
               style={{ backgroundColor: regionMarker.swatchCss }}
             />
             <div className="min-w-0">
-              <div className="truncate text-[11px] font-semibold text-slate-100">
+              <div className="truncate text-[11px] font-semibold text-[#111111]">
                 {regionMarker.regionName}
               </div>
-              <div className="font-mono text-[9px] text-slate-400">
+              <div className="font-mono text-[9px] text-[#6B6B73]">
                 Kelas: {regionMarker.tierLabel}
               </div>
             </div>
           </div>
-          <div className="shrink-0 text-right font-mono text-[11px] font-semibold tabular-nums text-cyan-300">
+          <div className="shrink-0 text-right font-mono text-[11px] font-bold tabular-nums text-[#B8652B]">
             {formatMetricValue(regionMarker.value, primaryInd)}{' '}
-            <span className="text-[9px] font-normal text-slate-400">
+            <span className="text-[9px] font-normal text-[#6B6B73]">
               {primaryInd.unit}
             </span>
           </div>
@@ -467,22 +467,22 @@ export function InteractiveMapLegend() {
       <section
         aria-label="Legenda Interaktif Peta"
         data-testid="interactive-map-legend"
-        className="hud-panel fixed bottom-3 left-3 z-20 hidden w-[284px] rounded-xl shadow-2xl md:block"
+        className="hud-panel fixed bottom-3 z-20 hidden w-[284px] rounded-xl md:left-[calc(var(--rail-offset,0px)+12px)] md:block"
       >
-        <div className="flex items-center justify-between gap-2 px-3 py-2.5">
+        <div className="flex items-center justify-between gap-2 px-3 py-2">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <Layers className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
-              <h2 className="font-display truncate text-xs font-semibold text-slate-100">
+              <Layers className="h-3.5 w-3.5 shrink-0 text-[#B8652B]" />
+              <h2 className="font-display truncate text-xs font-bold text-[#111111]">
                 {isBivariate
                   ? 'Matriks Bivariate 3×3'
                   : `Skala ${primaryInd.shortLabel}`}
               </h2>
             </div>
-            <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[10px] text-slate-400">
+            <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[10px] text-[#6B6B73]">
               <span>{isBivariate ? 'Elevasi × Warna' : primaryInd.unit}</span>
               <span aria-hidden="true">·</span>
-              <span className={isProjected ? 'text-amber-300' : 'text-cyan-300'}>
+              <span className={isProjected ? 'font-semibold text-[#9A4E1C]' : 'font-semibold text-[#111111]'}>
                 {activeYear} {isProjected ? 'Proyeksi' : 'Historis'}
               </span>
             </div>
@@ -495,7 +495,7 @@ export function InteractiveMapLegend() {
                 onClick={clearLegendTiers}
                 aria-label="Reset filter legenda"
                 title="Reset filter legenda"
-                className="inline-flex h-7 items-center gap-1 rounded-md border border-cyan-500/50 bg-cyan-500/15 px-1.5 font-mono text-[10px] text-cyan-200 transition-colors hover:bg-cyan-500/25"
+                className="inline-flex h-7 items-center gap-1 rounded-md border border-[#B8652B]/50 bg-[#B8652B]/10 px-1.5 font-mono text-[10px] font-semibold text-[#9A4E1C] transition-colors hover:bg-[#B8652B]/20"
               >
                 <RotateCcw className="h-3 w-3" />
                 <span>Reset</span>
@@ -510,7 +510,7 @@ export function InteractiveMapLegend() {
                   ? 'Bentangkan legenda peta'
                   : 'Ringkas legenda peta'
               }
-              className="flex h-7 w-7 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-800/80 hover:text-slate-100"
+              className="flex h-7 w-7 items-center justify-center rounded-md text-[#6B6B73] transition-colors hover:bg-[#F2F0EB] hover:text-[#111111]"
             >
               {desktopCollapsed ? (
                 <ChevronUp className="h-3.5 w-3.5" />
@@ -522,7 +522,7 @@ export function InteractiveMapLegend() {
         </div>
 
         {!desktopCollapsed && (
-          <div className="border-t border-slate-800/80 px-3 pb-3 pt-2.5">
+          <div className="border-t border-[#E5E4DF] px-3 pb-2.5 pt-2">
             {legendBody}
           </div>
         )}

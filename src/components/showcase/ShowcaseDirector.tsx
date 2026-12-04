@@ -370,7 +370,7 @@ export function ShowcaseDirector() {
       <audio
         ref={audioRef}
         src={SHOWCASE_AUDIO_URL}
-        preload="auto"
+        preload="none"
         onEnded={() => {
           publishShowcaseFrame(duration, false, playbackRate);
           setCurrentTime(duration);

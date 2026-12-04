@@ -45,7 +45,7 @@ export function MapZoomToolbar({
   return (
     <div
       className={`fixed right-3 z-20 flex flex-col items-end gap-2 transition-all duration-200 md:right-4 ${
-        isAnalyticsLabOpen ? 'bottom-[348px] hidden md:flex' : 'bottom-24 md:bottom-10'
+        isAnalyticsLabOpen ? 'bottom-[348px] hidden md:flex' : 'bottom-[124px] md:bottom-10'
       }`}
     >
       <div className="hud-panel flex flex-col overflow-hidden rounded-lg">
@@ -54,7 +54,7 @@ export function MapZoomToolbar({
           onClick={() => onZoomBy(0.8)}
           aria-label="Perbesar peta"
           title="Perbesar peta"
-          className="flex h-11 w-11 items-center justify-center border-b border-slate-800/80 text-slate-300 transition-colors hover:bg-slate-800/70 hover:text-cyan-300 md:h-9 md:w-9"
+          className="flex h-11 w-11 items-center justify-center border-b border-[#E5E4DF] text-[#52525B] transition-colors hover:bg-[#F2F0EB] hover:text-[#111111] md:h-9 md:w-9"
         >
           <Plus className="h-4 w-4" />
         </button>
@@ -63,7 +63,7 @@ export function MapZoomToolbar({
           onClick={() => onZoomBy(-0.8)}
           aria-label="Perkecil peta"
           title="Perkecil peta"
-          className="flex h-11 w-11 items-center justify-center border-b border-slate-800/80 text-slate-300 transition-colors hover:bg-slate-800/70 hover:text-cyan-300 md:h-9 md:w-9"
+          className="flex h-11 w-11 items-center justify-center border-b border-[#E5E4DF] text-[#52525B] transition-colors hover:bg-[#F2F0EB] hover:text-[#111111] md:h-9 md:w-9"
         >
           <Minus className="h-4 w-4" />
         </button>
@@ -72,7 +72,7 @@ export function MapZoomToolbar({
           onClick={onTogglePitch3D}
           aria-label="Ubah sudut kamera 2D dan 3D"
           title="Toggle 2D / 3D Pitch"
-          className="flex h-11 w-11 items-center justify-center border-b border-slate-800/80 text-slate-300 transition-colors hover:bg-slate-800/70 hover:text-cyan-300 md:h-9 md:w-9"
+          className="flex h-11 w-11 items-center justify-center border-b border-[#E5E4DF] text-[#52525B] transition-colors hover:bg-[#F2F0EB] hover:text-[#111111] md:h-9 md:w-9"
         >
           <Box className="h-4 w-4" />
         </button>
@@ -81,7 +81,7 @@ export function MapZoomToolbar({
           onClick={onResetCamera}
           aria-label="Reset pandangan kamera Nusantara"
           title="Reset View Nusantara"
-          className="flex h-11 w-11 items-center justify-center border-b border-slate-800/80 text-slate-300 transition-colors hover:bg-slate-800/70 hover:text-cyan-300 md:h-9 md:w-9"
+          className="flex h-11 w-11 items-center justify-center border-b border-[#E5E4DF] text-[#52525B] transition-colors hover:bg-[#F2F0EB] hover:text-[#111111] md:h-9 md:w-9"
         >
           <Compass className="h-4 w-4" />
         </button>
@@ -92,12 +92,12 @@ export function MapZoomToolbar({
           aria-pressed={autoRotateEnabled}
           aria-label={orbitTitle}
           title={orbitTitle}
-          className={`relative flex h-11 w-11 items-center justify-center border-b border-slate-800/80 transition-colors hover:bg-slate-800/70 md:h-9 md:w-9 ${
+          className={`relative flex h-11 w-11 items-center justify-center border-b border-[#E5E4DF] transition-colors hover:bg-[#F2F0EB] md:h-9 md:w-9 ${
             isAutoRotating
-              ? 'bg-cyan-500/12 text-cyan-300'
+              ? 'bg-[#B8652B]/12 text-[#B8652B]'
               : autoRotateEnabled
-                ? 'text-cyan-400/80 hover:text-cyan-300'
-                : 'text-slate-500 hover:text-slate-200'
+                ? 'text-[#B8652B] hover:text-[#9A4E1C]'
+                : 'text-[#8A8A94] hover:text-[#111111]'
           }`}
         >
           <Orbit
@@ -106,7 +106,7 @@ export function MapZoomToolbar({
           {isAutoRotating && (
             <span
               aria-hidden="true"
-              className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-cyan-300 shadow-[0_0_6px_rgba(34,211,238,0.9)]"
+              className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-[#B8652B]"
             />
           )}
         </button>
@@ -116,10 +116,10 @@ export function MapZoomToolbar({
           aria-pressed={showAtlasLabels}
           aria-label={showAtlasLabels ? 'Sembunyikan label peta' : 'Tampilkan label peta'}
           title={showAtlasLabels ? 'Sembunyikan Label Peta' : 'Tampilkan Label Peta'}
-          className={`flex h-11 w-11 items-center justify-center border-b border-slate-800/80 transition-colors hover:bg-slate-800/70 md:h-9 md:w-9 ${
+          className={`flex h-11 w-11 items-center justify-center border-b border-[#E5E4DF] transition-colors hover:bg-[#F2F0EB] md:h-9 md:w-9 ${
             showAtlasLabels
-              ? 'text-cyan-300'
-              : 'text-slate-500 hover:text-slate-200'
+              ? 'text-[#111111]'
+              : 'text-[#8A8A94] hover:text-[#111111]'
           }`}
         >
           <Tag className="h-4 w-4" />
@@ -129,7 +129,7 @@ export function MapZoomToolbar({
           onClick={onSwitchTo2D}
           aria-label="Beralih ke mode 2D ringan"
           title="Mode Peta 2D Ringan (Tanpa WebGL)"
-          className="flex h-11 w-11 items-center justify-center text-slate-400 transition-colors hover:bg-slate-800/70 hover:text-amber-300 md:h-9 md:w-9"
+          className="flex h-11 w-11 items-center justify-center text-[#52525B] transition-colors hover:bg-[#F2F0EB] hover:text-[#B8652B] md:h-9 md:w-9"
         >
           <Layers className="h-4 w-4" />
         </button>
@@ -138,12 +138,12 @@ export function MapZoomToolbar({
       {/* Monospace Camera Telemetry Readout (Desktop) */}
       <div
         data-testid="camera-telemetry-readout"
-        className="hud-panel hidden rounded-md px-2.5 py-1 font-mono text-[10px] text-slate-400 tabular-nums md:flex md:items-center md:gap-1.5"
+        className="hud-panel hidden rounded-md px-2.5 py-1 font-mono text-[10px] text-[#52525B] tabular-nums md:flex md:items-center md:gap-1.5"
       >
         {isAutoRotating && (
           <span
             aria-hidden="true"
-            className="h-1.5 w-1.5 rounded-full bg-cyan-400 shadow-[0_0_6px_rgba(34,211,238,0.85)]"
+            className="h-1.5 w-1.5 rounded-full bg-[#B8652B]"
           />
         )}
         <span>

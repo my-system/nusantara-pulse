@@ -83,19 +83,19 @@ export function TimelineSlider() {
       data-testid="control-dock-timeline"
       data-horizon={timelineHorizon}
       data-year={activeYear}
-      className="space-y-2.5 border-t border-slate-800/80 pt-3"
+      className="space-y-2 border-t border-[#E5E4DF] pt-2"
     >
       {/* Header Row: Title + Active Year + Play/Pause */}
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-medium text-slate-300">
+        <div className="flex items-center gap-1.5">
+          <span className="text-[11px] font-semibold text-[#111111]">
             Timeline Layer
           </span>
           <span
-            className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wide ${
+            className={`rounded px-1.5 py-0.5 font-mono text-[9.5px] font-semibold tracking-wide ${
               isProjected
-                ? 'border border-amber-500/40 bg-amber-500/15 text-amber-300'
-                : 'border border-cyan-500/40 bg-cyan-500/15 text-cyan-300'
+                ? 'border border-[#B8652B]/40 bg-[#B8652B]/12 text-[#9A4E1C]'
+                : 'border border-[#E5E4DF] bg-[#F7F6F3] text-[#111111]'
             }`}
           >
             {activeYear} · {isProjected ? 'PROYEKSI' : 'HISTORIS'}
@@ -108,10 +108,10 @@ export function TimelineSlider() {
           aria-pressed={isPlaying}
           aria-label={isPlaying ? 'Jeda animasi timeline' : 'Putar animasi timeline'}
           title={isPlaying ? 'Jeda animasi timeline' : 'Putar 2022–2030'}
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-md border transition-colors md:h-7 md:w-7 ${
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-md border transition-colors md:h-6 md:w-6 ${
             isPlaying
-              ? 'border-amber-500/60 bg-amber-500/15 text-amber-300'
-              : 'border-slate-700/80 bg-slate-900/80 text-slate-300 hover:border-cyan-500/50 hover:text-cyan-300'
+              ? 'border-[#B8652B] bg-[#B8652B] text-white'
+              : 'border-[#E5E4DF] bg-white text-[#111111] hover:border-[#111111]'
           }`}
         >
           {isPlaying ? (
@@ -126,19 +126,19 @@ export function TimelineSlider() {
       <div
         role="group"
         aria-label="Pilih lapisan data historis atau proyeksi"
-        className="grid grid-cols-2 gap-1 rounded-lg border border-slate-800 bg-slate-950/75 p-0.5"
+        className="grid grid-cols-2 gap-1 rounded-lg border border-[#E5E4DF] bg-[#F7F6F3] p-0.5"
       >
         <button
           type="button"
           onClick={() => handleSelectHorizon('historical')}
           aria-pressed={timelineHorizon === 'historical'}
-          className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-md px-2 text-[11px] font-medium transition-colors md:min-h-[34px] ${
+          className={`flex min-h-[44px] items-center justify-center gap-1 rounded-md px-2 text-[11px] font-semibold transition-colors md:min-h-[28px] ${
             timelineHorizon === 'historical'
-              ? 'bg-cyan-500/20 text-cyan-200 shadow-inner'
-              : 'text-slate-400 hover:text-slate-200'
+              ? 'bg-[#111111] text-white shadow-sm'
+              : 'text-[#6B6B73] hover:text-[#111111]'
           }`}
         >
-          <History className="h-3.5 w-3.5 shrink-0" />
+          <History className="h-3 w-3 shrink-0" />
           <span>Historis</span>
           <span className="font-mono text-[9px] opacity-75">22–25</span>
         </button>
@@ -146,13 +146,13 @@ export function TimelineSlider() {
           type="button"
           onClick={() => handleSelectHorizon('projected')}
           aria-pressed={timelineHorizon === 'projected'}
-          className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-md px-2 text-[11px] font-medium transition-colors md:min-h-[34px] ${
+          className={`flex min-h-[44px] items-center justify-center gap-1 rounded-md px-2 text-[11px] font-semibold transition-colors md:min-h-[28px] ${
             timelineHorizon === 'projected'
-              ? 'bg-amber-500/20 text-amber-200 shadow-inner'
-              : 'text-slate-400 hover:text-slate-200'
+              ? 'bg-[#B8652B] text-white shadow-sm'
+              : 'text-[#6B6B73] hover:text-[#111111]'
           }`}
         >
-          <TrendingUp className="h-3.5 w-3.5 shrink-0" />
+          <TrendingUp className="h-3 w-3 shrink-0" />
           <span>Proyeksi</span>
           <span className="font-mono text-[9px] opacity-75">26–30</span>
         </button>
@@ -160,7 +160,7 @@ export function TimelineSlider() {
 
       {/* Key Indicator Quick Selector (PDRB, IPM, Logistik) */}
       <div className="flex items-center justify-between gap-1.5">
-        <span className="text-[10px] font-medium text-slate-400">
+        <span className="text-[10px] font-medium text-[#6B6B73]">
           Indikator Cepat
         </span>
         <div
@@ -176,12 +176,12 @@ export function TimelineSlider() {
                 type="button"
                 onClick={() => setPrimaryMetricId(item.id)}
                 aria-pressed={active}
-                className={`min-h-[44px] rounded border px-2.5 font-mono text-[10px] font-medium transition-colors md:min-h-[24px] md:px-2 md:py-0.5 ${
+                className={`min-h-[44px] rounded border px-2 font-mono text-[10px] font-semibold transition-colors md:min-h-[22px] md:px-1.5 md:py-0.5 ${
                   active
                     ? isProjected
-                      ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
-                      : 'border-cyan-500/60 bg-cyan-500/15 text-cyan-200'
-                    : 'border-slate-800 bg-slate-900/70 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                      ? 'border-[#B8652B] bg-[#B8652B] text-white'
+                      : 'border-[#111111] bg-[#111111] text-white'
+                    : 'border-[#E5E4DF] bg-white text-[#52525B] hover:border-[#111111]/40 hover:text-[#111111]'
                 }`}
               >
                 {item.label}
@@ -192,22 +192,22 @@ export function TimelineSlider() {
       </div>
 
       {/* Dual-Zone Interactive Range Slider (2022 - 2030) */}
-      <div className="pt-1">
-        <div className="relative flex h-6 w-full items-center">
-          {/* Background track split into Historical (cyan tint) & Projected (amber tint) */}
-          <div className="pointer-events-none absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 overflow-hidden rounded-full bg-slate-800">
+      <div className="pt-0.5">
+        <div className="relative flex h-5 w-full items-center">
+          {/* Background track split into Historical & Projected zones */}
+          <div className="pointer-events-none absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 overflow-hidden rounded-full bg-[#E5E4DF]">
             <div
-              className="absolute inset-y-0 left-0 bg-cyan-500/25"
+              className="absolute inset-y-0 left-0 bg-[#111111]/15"
               style={{ width: `${boundaryDividerPercent}%` }}
             />
             <div
-              className="absolute inset-y-0 right-0 bg-amber-500/25"
+              className="absolute inset-y-0 right-0 bg-[#B8652B]/20"
               style={{ left: `${boundaryDividerPercent}%` }}
             />
             {/* Active fill progress */}
             <div
               className={`absolute inset-y-0 left-0 transition-all duration-150 ${
-                isProjected ? 'bg-amber-400/80' : 'bg-cyan-400/85'
+                isProjected ? 'bg-[#B8652B]' : 'bg-[#111111]'
               }`}
               style={{ width: `${activePercent}%` }}
             />
@@ -217,7 +217,7 @@ export function TimelineSlider() {
           <div
             aria-hidden="true"
             title="Batas Historis (2025) → Proyeksi (2026)"
-            className="pointer-events-none absolute top-1 h-4 w-0.5 -translate-x-1/2 bg-slate-300/80"
+            className="pointer-events-none absolute top-0.5 h-4 w-0.5 -translate-x-1/2 bg-[#71717A]"
             style={{ left: `${boundaryDividerPercent}%` }}
           />
 
@@ -229,12 +229,12 @@ export function TimelineSlider() {
               return (
                 <span
                   key={yr}
-                  className={`h-1.5 w-1.5 rounded-full transition-colors ${
+                  className={`h-1 w-1 rounded-full transition-colors ${
                     isSelected
                       ? 'opacity-0'
                       : projectedTick
-                        ? 'bg-amber-300/55'
-                        : 'bg-cyan-300/55'
+                        ? 'bg-[#B8652B]/60'
+                        : 'bg-[#52525B]/50'
                   }`}
                 />
               );
@@ -251,16 +251,16 @@ export function TimelineSlider() {
             onChange={(e) => handleRangeChange(Number(e.target.value))}
             aria-label="Slider tahun timeline historis dan proyeksi"
             aria-valuetext={`${activeYear} (${isProjected ? 'Proyeksi' : 'Historis'})`}
-            className={`relative z-10 h-6 w-full cursor-pointer appearance-none bg-transparent focus-visible:outline-none [&::-moz-range-thumb]:h-3.5 [&::-moz-range-thumb]:w-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-slate-950 [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-slate-950 ${
+            className={`relative z-10 h-5 w-full cursor-pointer appearance-none bg-transparent focus-visible:outline-none [&::-moz-range-thumb]:h-3.5 [&::-moz-range-thumb]:w-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-white [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-white ${
               isProjected
-                ? '[&::-moz-range-thumb]:bg-amber-400 [&::-webkit-slider-thumb]:bg-amber-400 [&::-webkit-slider-thumb]:shadow-[0_0_8px_rgba(245,158,11,0.7)]'
-                : '[&::-moz-range-thumb]:bg-cyan-400 [&::-webkit-slider-thumb]:bg-cyan-400 [&::-webkit-slider-thumb]:shadow-[0_0_8px_rgba(6,182,212,0.7)]'
+                ? '[&::-moz-range-thumb]:bg-[#B8652B] [&::-webkit-slider-thumb]:bg-[#B8652B] [&::-webkit-slider-thumb]:shadow-sm'
+                : '[&::-moz-range-thumb]:bg-[#111111] [&::-webkit-slider-thumb]:bg-[#111111] [&::-webkit-slider-thumb]:shadow-sm'
             }`}
           />
         </div>
 
         {/* Clickable Anchor Year Labels */}
-        <div className="mt-1 flex items-center justify-between font-mono text-[10px] tabular-nums">
+        <div className="mt-0.5 flex items-center justify-between font-mono text-[10px] tabular-nums">
           {ANCHOR_YEARS.map((yr) => {
             const active = activeYear === yr;
             const projectedAnchor = isProjectedYear(yr);
@@ -269,14 +269,14 @@ export function TimelineSlider() {
                 key={yr}
                 type="button"
                 onClick={() => handleRangeChange(yr)}
-                className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded px-1 transition-colors md:min-h-[20px] md:min-w-0 md:py-0.5 ${
+                className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded px-1 transition-colors md:min-h-[18px] md:min-w-0 md:py-0.5 ${
                   active
                     ? projectedAnchor
-                      ? 'bg-amber-500/20 font-semibold text-amber-300'
-                      : 'bg-cyan-500/20 font-semibold text-cyan-300'
+                      ? 'bg-[#B8652B]/15 font-bold text-[#9A4E1C]'
+                      : 'bg-[#111111]/10 font-bold text-[#111111]'
                     : projectedAnchor
-                      ? 'text-amber-400/65 hover:text-amber-300'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'text-[#B8652B]/75 hover:text-[#9A4E1C]'
+                      : 'text-[#6B6B73] hover:text-[#111111]'
                 }`}
               >
                 {yr}
@@ -287,19 +287,19 @@ export function TimelineSlider() {
       </div>
 
       {/* Live Median Trajectory Readout */}
-      <div className="flex items-center justify-between gap-2 rounded-md border border-slate-800/90 bg-slate-950/60 px-2 py-1.5 font-mono text-[10px] tabular-nums">
-        <span className="truncate text-slate-400">
+      <div className="flex items-center justify-between gap-2 rounded-md border border-[#E5E4DF] bg-[#F7F6F3] px-2 py-1 font-mono text-[10px] tabular-nums">
+        <span className="truncate text-[#6B6B73]">
           Med {primaryInd.shortLabel}
         </span>
         <span
-          className={`shrink-0 font-medium ${
+          className={`shrink-0 font-semibold ${
             activeYear === deltaSummary.referenceYear
-              ? 'text-slate-300'
+              ? 'text-[#111111]'
               : deltaIsFavorable
                 ? isProjected
-                  ? 'text-amber-300'
-                  : 'text-emerald-400'
-                : 'text-rose-400'
+                  ? 'text-[#9A4E1C]'
+                  : 'text-emerald-700'
+                : 'text-rose-700'
           }`}
         >
           {activeYear === deltaSummary.referenceYear

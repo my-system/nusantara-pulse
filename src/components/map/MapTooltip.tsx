@@ -94,20 +94,20 @@ export function MapTooltip({
         data-testid="map-floating-tooltip"
         data-tooltip-kind="arc"
         style={{ transform: `translate3d(${pos.left}px, ${pos.top}px, 0)` }}
-        className="pointer-events-none fixed left-0 top-0 z-50 w-[280px] overflow-hidden rounded-xl border border-slate-700/85 bg-[#09101E]/95 p-3 shadow-[0_18px_48px_rgba(2,6,16,0.82)] backdrop-blur-md"
+        className="pointer-events-none fixed left-0 top-0 z-50 w-[280px] overflow-hidden rounded-xl border border-[#E5E4DF] bg-white/95 p-3 shadow-[0_14px_38px_rgba(17,17,17,0.14)] backdrop-blur-md"
       >
-        <div className="mb-1 flex items-center justify-between gap-2 font-mono text-[10px] text-slate-400">
+        <div className="mb-1 flex items-center justify-between gap-2 font-mono text-[10px] text-[#6B6B73]">
           <span className="truncate">{categoryLabel}</span>
-          <span className="shrink-0 font-semibold text-amber-400 tabular-nums">
+          <span className="shrink-0 font-semibold text-[#B8652B] tabular-nums">
             VOL {arc.volume}
           </span>
         </div>
-        <div className="text-xs font-semibold text-slate-100">
-          <span className="text-amber-400">{arc.originName}</span>
-          <span className="mx-1.5 text-slate-500">→</span>
-          <span className="text-emerald-400">{arc.destName}</span>
+        <div className="text-xs font-semibold text-[#111111]">
+          <span className="text-[#B8652B]">{arc.originName}</span>
+          <span className="mx-1.5 text-[#8A8A94]">→</span>
+          <span className="text-emerald-700">{arc.destName}</span>
         </div>
-        <p className="mt-1.5 text-[11px] leading-relaxed text-slate-300">
+        <p className="mt-1.5 text-[11px] leading-relaxed text-[#52525B]">
           {arc.label}
         </p>
       </div>
@@ -134,7 +134,7 @@ export function MapTooltip({
         data-tooltip-kind="region"
         data-region-code={region.bpsCode}
         style={{ transform: `translate3d(${pos.left}px, ${pos.top}px, 0)` }}
-        className="pointer-events-none fixed left-0 top-0 z-50 w-[292px] overflow-hidden rounded-xl border border-slate-700/85 bg-[#09101E]/95 shadow-[0_20px_52px_rgba(2,6,16,0.86)] backdrop-blur-md will-change-transform"
+        className="pointer-events-none fixed left-0 top-0 z-50 w-[292px] overflow-hidden rounded-xl border border-[#E5E4DF] bg-white/96 shadow-[0_16px_42px_rgba(17,17,17,0.16)] backdrop-blur-md will-change-transform"
       >
         {/* Dynamic left telemetry color stripe synchronized with polygon fill */}
         <div
@@ -145,14 +145,14 @@ export function MapTooltip({
 
         <div className="py-3 pl-3.5 pr-3">
           {/* Header: BPS/Kemendagri Code + Island + Year Horizon */}
-          <div className="flex items-center justify-between gap-2 font-mono text-[10px] text-slate-400">
-            <span className="truncate font-semibold text-cyan-400">
+          <div className="flex items-center justify-between gap-2 font-mono text-[10px] text-[#6B6B73]">
+            <span className="truncate font-semibold text-[#B8652B]">
               BPS {region.bpsCode}
               {region.kemendagriCode ? ` · ${region.kemendagriCode}` : ''}
             </span>
             <span className="shrink-0 tabular-nums">
               {region.islandGroup} ·{' '}
-              <span className={projected ? 'font-semibold text-amber-300' : 'text-slate-300'}>
+              <span className={projected ? 'font-semibold text-[#9A4E1C]' : 'font-semibold text-[#111111]'}>
                 {activeYear}
                 {projected ? ' Proy' : ''}
               </span>
@@ -162,20 +162,20 @@ export function MapTooltip({
           {/* Region Title + National Rank Badge */}
           <div className="mt-1 flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <div className="font-display truncate text-sm font-semibold text-slate-50">
+              <div className="font-display truncate text-sm font-bold text-[#111111]">
                 {region.name}
               </div>
               {region.level === 'regency' && (
-                <div className="truncate text-[10px] text-slate-400">
+                <div className="truncate text-[10px] text-[#6B6B73]">
                   {region.provinceName}
                 </div>
               )}
             </div>
 
             {telemetry.nationalRank !== null && (
-              <span className="shrink-0 rounded-md border border-cyan-500/35 bg-cyan-500/12 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-cyan-300 tabular-nums">
+              <span className="shrink-0 rounded-md border border-[#E5E4DF] bg-[#F7F6F3] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#111111] tabular-nums">
                 #{telemetry.nationalRank}
-                <span className="font-normal text-slate-400">
+                <span className="font-normal text-[#6B6B73]">
                   /{telemetry.nationalTotal}
                 </span>
               </span>
@@ -183,17 +183,17 @@ export function MapTooltip({
           </div>
 
           {/* Primary Active Metric Hero + Gauge vs National Median */}
-          <div className="mt-2.5 rounded-lg border border-slate-800/90 bg-slate-900/70 p-2.5">
-            <div className="flex items-center justify-between gap-2 text-[10px] text-slate-400">
-              <span className="truncate font-medium text-slate-300">
+          <div className="mt-2.5 rounded-lg border border-[#E5E4DF] bg-[#F7F6F3] p-2.5">
+            <div className="flex items-center justify-between gap-2 text-[10px] text-[#6B6B73]">
+              <span className="truncate font-semibold text-[#27272A]">
                 {vizMode === 'bivariate'
                   ? `Tinggi 3D · ${telemetry.primaryInd.shortLabel}`
                   : telemetry.primaryInd.shortLabel}
               </span>
               {telemetry.yoyPercent !== null && (
                 <span
-                  className={`inline-flex shrink-0 items-center gap-0.5 font-mono font-medium tabular-nums ${
-                    telemetry.yoyPositive ? 'text-emerald-400' : 'text-rose-400'
+                  className={`inline-flex shrink-0 items-center gap-0.5 font-mono font-semibold tabular-nums ${
+                    telemetry.yoyPositive ? 'text-emerald-700' : 'text-rose-700'
                   }`}
                 >
                   {telemetry.yoyPercent >= 0 ? (
@@ -208,10 +208,10 @@ export function MapTooltip({
             </div>
 
             <div className="mt-1 flex items-baseline justify-between gap-2">
-              <div className="font-mono text-base font-semibold text-white tabular-nums">
+              <div className="font-mono text-base font-bold text-[#111111] tabular-nums">
                 {telemetry.primaryFormatted}
                 {telemetry.primaryAvailable && (
-                  <span className="ml-1 text-[10px] font-normal text-slate-400">
+                  <span className="ml-1 text-[10px] font-normal text-[#6B6B73]">
                     {telemetry.primaryInd.unit}
                   </span>
                 )}
@@ -219,10 +219,10 @@ export function MapTooltip({
 
               {telemetry.diffVsMedianPct !== null && (
                 <span
-                  className={`font-mono text-[10px] font-medium tabular-nums ${
+                  className={`font-mono text-[10px] font-semibold tabular-nums ${
                     telemetry.isFavorableVsMedian
-                      ? 'text-emerald-300'
-                      : 'text-amber-300'
+                      ? 'text-emerald-700'
+                      : 'text-[#9A4E1C]'
                   }`}
                 >
                   {telemetry.diffVsMedianPct >= 0 ? '+' : ''}
@@ -234,7 +234,7 @@ export function MapTooltip({
             {/* Calibrated Perceptual Bar with National Median Tick */}
             {telemetry.primaryAvailable && (
               <div className="mt-2">
-                <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-[#E5E4DF]">
                   <div
                     className="h-full rounded-full transition-[width] duration-150"
                     style={{
@@ -243,11 +243,11 @@ export function MapTooltip({
                     }}
                   />
                   <div
-                    className="absolute bottom-0 top-0 w-[1.5px] bg-white/85"
+                    className="absolute bottom-0 top-0 w-[1.5px] bg-[#111111]"
                     style={{ left: `${telemetry.medianBarPercent}%` }}
                   />
                 </div>
-                <div className="mt-1 flex items-center justify-between font-mono text-[9px] text-slate-500 tabular-nums">
+                <div className="mt-1 flex items-center justify-between font-mono text-[9px] text-[#71717A] tabular-nums">
                   <span>Skala Nasional</span>
                   <span>Med: {telemetry.medianFormatted}</span>
                 </div>
@@ -256,14 +256,14 @@ export function MapTooltip({
 
             {/* Bivariate Color Metric Row */}
             {vizMode === 'bivariate' && telemetry.secondaryInd && (
-              <div className="mt-2 flex items-baseline justify-between gap-2 border-t border-slate-800/90 pt-1.5">
-                <span className="truncate text-[10px] text-slate-400">
+              <div className="mt-2 flex items-baseline justify-between gap-2 border-t border-[#E5E4DF] pt-1.5">
+                <span className="truncate text-[10px] text-[#6B6B73]">
                   Warna · {telemetry.secondaryInd.shortLabel}
                 </span>
-                <span className="shrink-0 font-mono text-xs font-semibold text-cyan-300 tabular-nums">
+                <span className="shrink-0 font-mono text-xs font-semibold text-[#B8652B] tabular-nums">
                   {telemetry.secondaryFormatted}
                   {telemetry.secondaryAvailable && (
-                    <span className="ml-1 text-[9px] font-normal text-slate-400">
+                    <span className="ml-1 text-[9px] font-normal text-[#6B6B73]">
                       {telemetry.secondaryInd.unit}
                     </span>
                   )}
@@ -278,15 +278,15 @@ export function MapTooltip({
               {telemetry.snapshotMetrics.map((item) => (
                 <div
                   key={item.id}
-                  className="rounded-lg border border-slate-800/80 bg-slate-950/75 px-2 py-1.5"
+                  className="rounded-lg border border-[#E5E4DF] bg-white px-2 py-1.5"
                 >
-                  <div className="truncate text-[9px] font-medium text-slate-400">
+                  <div className="truncate text-[9px] font-medium text-[#6B6B73]">
                     {item.label}
                   </div>
-                  <div className="mt-0.5 truncate font-mono text-xs font-semibold text-slate-100 tabular-nums">
+                  <div className="mt-0.5 truncate font-mono text-xs font-semibold text-[#111111] tabular-nums">
                     {item.formattedValue}
                     {item.isAvailable && (
-                      <span className="ml-0.5 text-[9px] font-normal text-slate-500">
+                      <span className="ml-0.5 text-[9px] font-normal text-[#71717A]">
                         {item.unit}
                       </span>
                     )}
@@ -297,9 +297,9 @@ export function MapTooltip({
           )}
 
           {/* Footer Hint */}
-          <div className="mt-2 flex items-center justify-between text-[10px] text-slate-500">
+          <div className="mt-2 flex items-center justify-between text-[10px] text-[#71717A]">
             <span className="inline-flex items-center gap-1">
-              <Sparkles className="h-2.5 w-2.5 text-cyan-400/80" />
+              <Sparkles className="h-2.5 w-2.5 text-[#B8652B]" />
               Klik untuk profil & grafik tren
             </span>
           </div>

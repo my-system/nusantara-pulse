@@ -6,30 +6,30 @@ import {
 } from '@deck.gl/core';
 
 /**
- * Studio Telemetry 3-Light Rig tuned for projector & Zoom readability:
- * - Controlled cool ambient keeps shaded extrusion walls legible yet distinct from top faces
- * - High-contrast warm overhead key light lifts top surfaces cleanly
- * - Grazing electric-cyan rim light sculpts vertical 3D walls against the #050914 abyssal ocean
+ * Architectural Daylight 3-Light Rig tuned for crisp Monolith Swiss Light Editorial readability:
+ * - Warm paper-white ambient keeps extruded walls luminous without muddy dark shadows
+ * - Soft overhead directional key light defines architectural 3D relief cleanly
+ * - Subtle cool-slate rim light separates province bevels against the #F2EFE9 alabaster ocean
  */
 export const STUDIO_LIGHTING_EFFECT = new LightingEffect({
   ambientLight: new AmbientLight({
-    color: [165, 198, 238],
-    intensity: 0.54,
+    color: [246, 243, 238],
+    intensity: 0.56,
   }),
   keyLight: new DirectionalLight({
-    color: [255, 250, 240],
-    intensity: 1.32,
+    color: [255, 251, 244],
+    intensity: 0.94,
     direction: [-1.1, -1.8, -3.2],
   }),
   rimLight: new DirectionalLight({
-    color: [56, 204, 255],
-    intensity: 0.62,
-    direction: [2.6, 1.4, -0.9],
+    color: [180, 198, 218],
+    intensity: 0.28,
+    direction: [2.4, 1.4, -0.9],
   }),
 });
 
 export const DARK_VECTOR_BASEMAP_URL =
-  'https://basemaps.cartocdn.com/gl/dark-matter-nolabels-gl-style/style.json';
+  'https://basemaps.cartocdn.com/gl/positron-nolabels-gl-style/style.json';
 
 export interface GraticuleLine {
   path: [number, number][];
@@ -76,14 +76,14 @@ export function detectWebGL2Support(): boolean {
 export function buildLocalDarkStyle(): maplibregl.StyleSpecification {
   return {
     version: 8,
-    name: 'Nusantara Dark Technical Cartography',
+    name: 'Nusantara Light Editorial Cartography',
     sources: {},
     layers: [
       {
         id: 'ocean-bg',
         type: 'background',
         paint: {
-          'background-color': '#050914',
+          'background-color': '#F2EFE9',
         },
       },
     ],
@@ -91,8 +91,8 @@ export function buildLocalDarkStyle(): maplibregl.StyleSpecification {
 }
 
 /**
- * Harmonizes Carto Dark Matter basemap with our #050914 abyssal ocean and #0E182B neighbor landmasses,
- * stripping noisy third-party symbol labels so our curated anti-collision atlas labels stay crisp.
+ * Harmonizes Carto Positron basemap with our #F2EFE9 warm alabaster ocean and #E7E3DA neighbor landmasses,
+ * stripping noisy third-party symbol labels so our curated anti-collision editorial atlas labels stay crisp.
  */
 export function patchCartoBasemapStyle(
   styleJson: maplibregl.StyleSpecification,
@@ -108,10 +108,10 @@ export function patchCartoBasemapStyle(
       };
       const paint = layerObj.paint ? { ...layerObj.paint } : undefined;
       if (layerObj.type === 'background' && paint) {
-        paint['background-color'] = '#050914';
+        paint['background-color'] = '#F2EFE9';
       }
       if (layerObj.id === 'water' && paint && 'fill-color' in paint) {
-        paint['fill-color'] = '#050914';
+        paint['fill-color'] = '#F2EFE9';
       }
       if (
         (layerObj.id === 'landcover' ||
@@ -121,10 +121,10 @@ export function patchCartoBasemapStyle(
         paint &&
         'fill-color' in paint
       ) {
-        paint['fill-color'] = '#0E182B';
+        paint['fill-color'] = '#E7E3DA';
       }
       if (layerObj.id?.includes('boundary') && paint && 'line-color' in paint) {
-        paint['line-color'] = '#23385A';
+        paint['line-color'] = '#D4CFC4';
       }
       return (paint ? { ...layerObj, paint } : layerObj) as maplibregl.LayerSpecification;
     });

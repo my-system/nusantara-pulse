@@ -71,17 +71,17 @@ export function ControlDock() {
   if (isStoryMode || (isShowcaseMode && !showcaseShowDock)) return null;
 
   const dockContent = (
-    <div className="space-y-3.5">
+    <div className="space-y-2.5">
       {/* Mobile-only Spatial Level & Metric controls */}
-      <div className="space-y-2.5 border-b border-slate-800/80 pb-3 lg:hidden">
+      <div className="space-y-2 border-b border-[#E5E4DF] pb-2.5 lg:hidden">
         <div className="grid grid-cols-2 gap-1.5">
           <button
             type="button"
             onClick={() => setSpatialLevel('province')}
-            className={`min-h-[44px] rounded-lg border font-mono text-xs transition-colors ${
+            className={`min-h-[44px] rounded-lg border font-mono text-xs font-semibold transition-colors ${
               spatialLevel === 'province'
-                ? 'border-cyan-500/50 bg-cyan-500/15 text-cyan-300'
-                : 'border-slate-700/80 bg-slate-900/70 text-slate-400'
+                ? 'border-[#111111] bg-[#111111] text-white'
+                : 'border-[#E5E4DF] bg-[#F7F6F3] text-[#6B6B73]'
             }`}
           >
             38 Provinsi
@@ -89,10 +89,10 @@ export function ControlDock() {
           <button
             type="button"
             onClick={() => setSpatialLevel('regency')}
-            className={`min-h-[44px] rounded-lg border font-mono text-xs transition-colors ${
+            className={`min-h-[44px] rounded-lg border font-mono text-xs font-semibold transition-colors ${
               spatialLevel === 'regency'
-                ? 'border-cyan-500/50 bg-cyan-500/15 text-cyan-300'
-                : 'border-slate-700/80 bg-slate-900/70 text-slate-400'
+                ? 'border-[#111111] bg-[#111111] text-white'
+                : 'border-[#E5E4DF] bg-[#F7F6F3] text-[#6B6B73]'
             }`}
           >
             514 Kab/Kota
@@ -100,16 +100,16 @@ export function ControlDock() {
         </div>
 
         <label className="block">
-          <span className="mb-1 block text-[11px] text-slate-400">
+          <span className="mb-1 block text-[11px] font-medium text-[#6B6B73]">
             Indikator Utama
           </span>
           <select
             value={primaryMetricId}
             onChange={(e) => setPrimaryMetricId(e.target.value)}
-            className="h-11 w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 text-xs text-slate-100"
+            className="h-11 w-full rounded-lg border border-[#E5E4DF] bg-white px-2.5 text-xs text-[#111111]"
           >
             {INDICATORS.map((ind) => (
-              <option key={ind.id} value={ind.id} className="bg-slate-950">
+              <option key={ind.id} value={ind.id} className="bg-white text-[#111111]">
                 {ind.label}
               </option>
             ))}
@@ -119,9 +119,9 @@ export function ControlDock() {
 
       {/* Mode Visualisasi */}
       <div>
-        <div className="mb-2 flex items-center justify-between text-xs font-medium text-slate-300">
+        <div className="mb-1.5 flex items-center justify-between text-xs font-semibold text-[#111111]">
           <span>Mode Visualisasi</span>
-          <span className="font-mono text-[10px] text-slate-500">
+          <span className="font-mono text-[10px] font-medium text-[#71717A]">
             {records.length} WILAYAH
           </span>
         </div>
@@ -135,21 +135,25 @@ export function ControlDock() {
                 type="button"
                 onClick={() => setVizMode(m.id)}
                 aria-pressed={active}
-                className={`flex min-h-[44px] flex-col items-start justify-center rounded-lg border px-2.5 py-2 text-left transition-colors ${
+                className={`flex min-h-[44px] flex-col items-start justify-center rounded-lg border px-2 py-1.5 text-left transition-colors ${
                   active
-                    ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-200'
-                    : 'border-slate-800 bg-slate-900/60 text-slate-300 hover:border-slate-700 hover:bg-slate-800/60'
+                    ? 'border-[#111111] bg-[#111111] text-white shadow-sm'
+                    : 'border-[#E5E4DF] bg-[#F7F6F3]/80 text-[#111111] hover:border-[#111111]/35 hover:bg-white'
                 }`}
               >
-                <span className="flex items-center gap-1.5 text-xs font-medium whitespace-nowrap">
+                <span className="flex items-center gap-1.5 text-[11px] font-semibold whitespace-nowrap">
                   <Icon
                     className={`h-3.5 w-3.5 shrink-0 ${
-                      active ? 'text-cyan-400' : 'text-slate-400'
+                      active ? 'text-[#E39A67]' : 'text-[#6B6B73]'
                     }`}
                   />
                   {m.label}
                 </span>
-                <span className="mt-0.5 text-[10px] text-slate-400">
+                <span
+                  className={`mt-0.5 text-[10px] ${
+                    active ? 'text-white/75' : 'text-[#6B6B73]'
+                  }`}
+                >
                   {m.shortDesc}
                 </span>
               </button>
@@ -160,19 +164,19 @@ export function ControlDock() {
 
       {/* Color Scale Mode Selector (Sequential / Diverging / Colorblind-Safe) */}
       {vizMode !== 'bivariate' && (
-        <div className="border-t border-slate-800/80 pt-2.5">
-          <div className="mb-1.5 flex items-center justify-between">
-            <span className="text-[11px] font-medium text-slate-300">
+        <div className="border-t border-[#E5E4DF] pt-2">
+          <div className="mb-1 flex items-center justify-between">
+            <span className="text-[11px] font-semibold text-[#111111]">
               Skala Warna
             </span>
-            <span className="font-mono text-[9px] text-slate-500">
+            <span className="font-mono text-[9px] text-[#71717A]">
               {SCALE_MODES.find((m) => m.id === colorScaleMode)?.hint}
             </span>
           </div>
           <div
             role="group"
             aria-label="Pilih mode skala warna peta"
-            className="grid grid-cols-3 gap-1 rounded-lg border border-slate-800 bg-slate-950/75 p-0.5"
+            className="grid grid-cols-3 gap-1 rounded-lg border border-[#E5E4DF] bg-[#F7F6F3] p-0.5"
           >
             {SCALE_MODES.map((mode) => {
               const active = colorScaleMode === mode.id;
@@ -182,10 +186,10 @@ export function ControlDock() {
                   type="button"
                   onClick={() => setColorScaleMode(mode.id)}
                   aria-pressed={active}
-                  className={`min-h-[44px] rounded-md px-1.5 font-mono text-[10px] font-medium transition-colors md:min-h-[28px] ${
+                  className={`min-h-[44px] rounded-md px-1.5 font-mono text-[10px] font-semibold transition-colors md:min-h-[26px] ${
                     active
-                      ? 'bg-cyan-500/20 text-cyan-200'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-[#111111] text-white shadow-sm'
+                      : 'text-[#6B6B73] hover:text-[#111111]'
                   }`}
                 >
                   {mode.label}
@@ -303,10 +307,10 @@ export function ControlDock() {
       {/* Desktop Floating Left Control Dock */}
       <aside
         aria-label="Kontrol Visualisasi Peta"
-        className={`hud-panel fixed left-3 top-[72px] z-20 hidden w-[284px] overflow-y-auto overscroll-contain rounded-xl p-3 md:block ${
+        className={`hud-panel fixed top-[70px] z-20 hidden w-[284px] overflow-y-auto overscroll-contain rounded-xl p-2.5 md:left-[calc(var(--rail-offset,0px)+12px)] md:block ${
           isShowcaseMode
             ? 'max-h-[calc(100dvh-224px)]'
-            : 'max-h-[calc(100dvh-372px)]'
+            : 'max-h-[calc(100dvh-348px)]'
         }`}
       >
         {dockContent}
