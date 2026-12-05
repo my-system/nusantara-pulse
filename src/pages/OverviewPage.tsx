@@ -10,10 +10,13 @@ import {
   Globe2,
   Info,
   Map as MapIcon,
+  Play,
   RotateCcw,
   Search,
   TrendingUp,
 } from 'lucide-react';
+import { useTelemetryStore } from '../store/useTelemetryStore';
+import { useShowcaseAction } from '../utils/showcaseBridge';
 import { PROVINCES_DATA } from '../data/provincesSeed';
 import { REGENCIES_DATA } from '../data/regenciesSeed';
 import {
@@ -226,6 +229,12 @@ export function OverviewPage() {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [brushStart, setBrushStart] = useState(0);
   const [brushEnd, setBrushEnd] = useState(AVAILABLE_YEARS.length - 1);
+
+  useShowcaseAction((event) => {
+    if (event.type === 'overview:select-trend') {
+      setSelectedTrendCode(event.bpsCode);
+    }
+  });
 
   const handleSelectTrendRegion = (code: string, scrollIntoView = false) => {
     setSelectedTrendCode(code);
@@ -652,6 +661,16 @@ export function OverviewPage() {
               <span>Reset Filter</span>
             </button>
 
+            <button
+              type="button"
+              data-testid="overview-directors-cut-btn"
+              onClick={() => useTelemetryStore.getState().startShowcaseMode('directors-cut')}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#B8652B]/40 bg-[#B8652B] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#9A4E1C]"
+            >
+              <Play className="h-3.5 w-3.5 fill-current" />
+              <span>Director&apos;s Cut</span>
+            </button>
+
             <Link
               to="/explorer"
               data-testid="cta-open-explorer"
@@ -664,7 +683,11 @@ export function OverviewPage() {
         </header>
 
         {/* ROW 1: 4 EXECUTIVE KPI CARDS WITH INLINE MONOLITH SPARKLINES */}
-        <section aria-label="Indikator Utama Nasional" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <section
+          aria-label="Indikator Utama Nasional"
+          data-showcase-id="overview-kpi-grid"
+          className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+        >
           {/* KPI 1 */}
           <div className="rounded-xl border border-[#E5E4DF] bg-white p-5 shadow-[0_1px_2px_rgba(17,17,17,0.03)]">
             <div className="font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-[#71717A]">

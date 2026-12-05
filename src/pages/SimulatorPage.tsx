@@ -23,6 +23,7 @@ import {
 } from '../engine/simulationEngine';
 import { useEChartsInstance } from '../hooks/useEChartsInstance';
 import type { QuadrantCode } from '../types/telemetry';
+import { prefersReducedMotion, useShowcaseAction } from '../utils/showcaseBridge';
 
 const QUICK_TARGETS = [
   { code: '9524', label: 'Kab. Nduga' },
@@ -218,10 +219,70 @@ export function SimulatorPage() {
   );
   const [bannerDismissed, setBannerDismissed] = useState(false);
 
+  const leversRef = useRef<PolicyLevers>(levers);
+  leversRef.current = levers;
+  const animRafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (animRafRef.current !== null) {
+        window.cancelAnimationFrame(animRafRef.current);
+      }
+    };
+  }, []);
+
+  useShowcaseAction((event) => {
+    if (event.type !== 'simulator:animate-levers') return;
+    if (animRafRef.current !== null) {
+      window.cancelAnimationFrame(animRafRef.current);
+      animRafRef.current = null;
+    }
+    const targetLevers = event.target;
+    if (prefersReducedMotion() || event.durationMs <= 50) {
+      setLevers({ ...targetLevers });
+      return;
+    }
+    const startLevers = { ...leversRef.current };
+    const startMs = performance.now();
+    const duration = Math.max(120, event.durationMs);
+
+    const step = (now: number) => {
+      const t = Math.min(1, (now - startMs) / duration);
+      const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      setLevers({
+        connectivityPct: Math.round(
+          startLevers.connectivityPct + (targetLevers.connectivityPct - startLevers.connectivityPct) * eased,
+        ),
+        infrastructurePct: Math.round(
+          startLevers.infrastructurePct +
+            (targetLevers.infrastructurePct - startLevers.infrastructurePct) * eased,
+        ),
+        nonMigasPct: Math.round(
+          startLevers.nonMigasPct + (targetLevers.nonMigasPct - startLevers.nonMigasPct) * eased,
+        ),
+        disasterRiskPct: Math.round(
+          startLevers.disasterRiskPct + (targetLevers.disasterRiskPct - startLevers.disasterRiskPct) * eased,
+        ),
+      });
+      if (t < 1) {
+        animRafRef.current = window.requestAnimationFrame(step);
+      } else {
+        setLevers({ ...targetLevers });
+        animRafRef.current = null;
+      }
+    };
+
+    animRafRef.current = window.requestAnimationFrame(step);
+  });
+
   const presetSignature = `${targetCode}|${searchParams.get('conn') ?? ''}|${searchParams.get('net') ?? ''}|${searchParams.get('nonmigas') ?? ''}|${searchParams.get('disaster') ?? ''}|${searchParams.get('playbook') ?? ''}`;
 
   useEffect(() => {
     if (urlPreset) {
+      if (animRafRef.current !== null) {
+        window.cancelAnimationFrame(animRafRef.current);
+        animRafRef.current = null;
+      }
       setLevers({ ...urlPreset.levers });
       setBannerDismissed(false);
       window.scrollTo({ top: 0, behavior: 'auto' });
@@ -586,6 +647,7 @@ export function SimulatorPage() {
           <div
             role="status"
             data-testid="playbook-preset-banner"
+            data-showcase-id="simulator-preset-banner"
             className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-3 text-xs text-[#065F46]"
           >
             <div className="flex min-w-0 items-center gap-2.5">
@@ -615,6 +677,7 @@ export function SimulatorPage() {
         {/* Region Target Selector Bar */}
         <section
           aria-label="Pilih Wilayah Target Simulasi"
+          data-showcase-id={!urlPreset || bannerDismissed ? 'simulator-preset-banner' : undefined}
           className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E5E4DF] bg-white px-4 py-3 shadow-[0_1px_2px_rgba(17,17,17,0.03)]"
         >
           <div className="flex flex-wrap items-center gap-2.5">
@@ -668,6 +731,7 @@ export function SimulatorPage() {
           {/* LEFT: 4 Architectural Policy Levers */}
           <section
             aria-label="Tuas Intervensi Kebijakan"
+            data-showcase-id="simulator-levers-panel"
             className="flex flex-col justify-between space-y-4 rounded-xl border border-[#E5E4DF] bg-white p-5 shadow-[0_1px_2px_rgba(17,17,17,0.03)] lg:col-span-5"
           >
             <div className="space-y-3.5">
@@ -802,7 +866,10 @@ export function SimulatorPage() {
           {/* RIGHT: Impact KPIs + Visual Quadrant Matrix + ECharts + Attribution Breakdown */}
           <section className="space-y-4 lg:col-span-7">
             {/* 4 Executive KPI Cards with Baseline -> Simulated Gauges */}
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div
+              data-showcase-id="simulator-kpi-grid"
+              className="grid grid-cols-2 gap-3 sm:grid-cols-4"
+            >
               {kpiCards.map((card) => (
                 <div
                   key={card.id}
@@ -932,7 +999,10 @@ export function SimulatorPage() {
             </div>
 
             {/* ECharts Comparison Chart (Monolith Light Editorial) */}
-            <div className="rounded-xl border border-[#E5E4DF] bg-white p-5 shadow-[0_1px_2px_rgba(17,17,17,0.03)]">
+            <div
+              data-showcase-id="simulator-comparison-chart"
+              className="rounded-xl border border-[#E5E4DF] bg-white p-5 shadow-[0_1px_2px_rgba(17,17,17,0.03)]"
+            >
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 font-display text-sm font-bold text-[#111111]">
                   <TrendingUp className="h-4 w-4 text-[#B8652B]" />

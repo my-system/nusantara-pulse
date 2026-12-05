@@ -20,6 +20,7 @@ import { PROVINCES_DATA } from '../../data/provincesSeed';
 import { REGENCIES_DATA } from '../../data/regenciesSeed';
 import { INDICATORS } from '../../data/indicators';
 import { useTelemetryStore } from '../../store/useTelemetryStore';
+import { prefersReducedMotion, useShowcaseAction, type ShowcaseActionEvent } from '../../utils/showcaseBridge';
 
 interface CommandPaletteProps {
   open: boolean;
@@ -49,18 +50,55 @@ export function CommandPalette({
   const navigate = useNavigate();
   const setPrimaryMetricId = useTelemetryStore((s) => s.setPrimaryMetricId);
   const selectRegion = useTelemetryStore((s) => s.selectRegion);
+  const startShowcaseMode = useTelemetryStore((s) => s.startShowcaseMode);
+  const isShowcaseMode = useTelemetryStore((s) => s.isShowcaseMode);
 
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const typewriterTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      if (typewriterTimerRef.current !== null) {
+        window.clearInterval(typewriterTimerRef.current);
+        typewriterTimerRef.current = null;
+      }
+      return;
+    }
     setQuery('');
     setActiveIndex(0);
-    const t = window.setTimeout(() => inputRef.current?.focus(), 20);
+    const t = window.setTimeout(() => {
+      if (!useTelemetryStore.getState().isShowcaseMode) {
+        inputRef.current?.focus();
+      }
+    }, 20);
     return () => window.clearTimeout(t);
   }, [open]);
+
+  // Babak 08 Director's Cut live typewriter demo
+  useShowcaseAction((event: ShowcaseActionEvent) => {
+    if (event.type !== 'shell:palette-type') return;
+    if (typewriterTimerRef.current !== null) {
+      window.clearInterval(typewriterTimerRef.current);
+      typewriterTimerRef.current = null;
+    }
+    const text = event.query;
+    if (prefersReducedMotion()) {
+      setQuery(text);
+      return;
+    }
+    let idx = 0;
+    setQuery('');
+    typewriterTimerRef.current = window.setInterval(() => {
+      idx += 1;
+      setQuery(text.slice(0, idx));
+      if (idx >= text.length && typewriterTimerRef.current !== null) {
+        window.clearInterval(typewriterTimerRef.current);
+        typewriterTimerRef.current = null;
+      }
+    }, 65);
+  }, open);
 
   const items = useMemo<PaletteItem[]>(() => {
     const q = query.trim().toLowerCase();
@@ -133,13 +171,25 @@ export function CommandPalette({
 
     const quickActions: PaletteItem[] = [
       {
+        id: 'act-showcase-directors-cut',
+        group: 'Aksi Cepat',
+        title: "Putar Director's Cut Showcase (9 Babak · Audio VO)",
+        subtitle: 'Tur otomatis sinematik lintas 9 ruang kerja dengan spotlight & narasi suara',
+        badge: '9 Babak',
+        icon: Film,
+        onSelect: () => startShowcaseMode('directors-cut'),
+      },
+      {
         id: 'act-showcase',
         group: 'Aksi Cepat',
-        title: 'Putar Animasi Showcase 3D (VO)',
-        subtitle: 'Buka mode presentasi sinematik 6 babak di 3D Explorer',
-        badge: 'Showcase',
+        title: 'Putar Animasi Atlas 3D Showcase (6 Babak v1)',
+        subtitle: 'Buka mode presentasi sinematik 6 babak khusus di 3D Explorer',
+        badge: 'Atlas 3D',
         icon: Film,
-        onSelect: () => navigate('/explorer?showcase=1'),
+        onSelect: () => {
+          navigate('/explorer');
+          startShowcaseMode('atlas-audio');
+        },
       },
       {
         id: 'act-compare-paradox',
@@ -252,7 +302,7 @@ export function CommandPalette({
       ...matchedActions,
       ...matchedIndicators,
     ];
-  }, [query, navigate, onToggleZenMode, selectRegion, setPrimaryMetricId]);
+  }, [query, navigate, onToggleZenMode, selectRegion, setPrimaryMetricId, startShowcaseMode]);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -261,6 +311,7 @@ export function CommandPalette({
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (useTelemetryStore.getState().isShowcaseMode) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         onClose();
@@ -317,7 +368,9 @@ export function CommandPalette({
       role="dialog"
       aria-modal="true"
       aria-label="Global Command Palette"
-      className="fixed inset-0 z-[70] flex items-start justify-center bg-slate-950/75 px-3 pt-[10vh] backdrop-blur-sm"
+      className={`fixed inset-0 flex items-start justify-center bg-slate-950/75 px-3 pt-[10vh] backdrop-blur-sm ${
+        isShowcaseMode ? 'z-[55]' : 'z-[70]'
+      }`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

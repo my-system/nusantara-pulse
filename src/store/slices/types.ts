@@ -10,6 +10,7 @@ import type {
   VizMode,
 } from '../../types/telemetry';
 import type { ShowcaseCue } from '../../data/showcaseTimeline';
+import type { DirectorV2MapState } from '../../data/showcaseDirectorV2';
 
 export const INDONESIA_DEFAULT_CAMERA: CameraViewState = {
   lng: 116.2,
@@ -89,20 +90,29 @@ export interface AnalyticsSlice {
   removeCompareRegion: (code: string) => void;
 }
 
+export type ShowcaseMode = 'directors-cut' | 'atlas-audio';
+
 export interface StoryShowcaseSlice {
   isStoryMode: boolean;
   activeStoryStep: number;
   isShowcaseMode: boolean;
+  showcaseMode: ShowcaseMode;
   showcaseShowDock: boolean;
+  showcasePausedByUser: boolean;
+  showcaseActiveChapter: number;
 
   startStoryMode: () => void;
   exitStoryMode: () => void;
   goToStoryStep: (index: number) => void;
   nextStoryStep: () => void;
   prevStoryStep: () => void;
-  startShowcaseMode: () => void;
+  startShowcaseMode: (mode?: ShowcaseMode) => void;
+  setShowcaseMode: (mode: ShowcaseMode) => void;
+  setShowcasePausedByUser: (paused: boolean) => void;
+  setShowcaseActiveChapter: (chapter: number) => void;
   exitShowcaseMode: () => void;
   applyShowcaseCue: (cue: ShowcaseCue) => void;
+  applyDirectorMapState: (patch: DirectorV2MapState) => void;
 }
 
 export type TelemetryState = MapSlice & AnalyticsSlice & StoryShowcaseSlice;

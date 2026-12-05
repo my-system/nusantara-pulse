@@ -25,6 +25,7 @@ import {
   slugifyRegionName,
   type RaporThemePreset,
 } from './raporCanvasRenderer';
+import { useShowcaseAction } from '../../utils/showcaseBridge';
 
 interface RaporDaerahTabProps {
   selectedCode: string;
@@ -50,6 +51,12 @@ export function RaporDaerahTab({ selectedCode, onSelectCode }: RaporDaerahTabPro
   const [copiedCaption, setCopiedCaption] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const searchBoxRef = useRef<HTMLDivElement | null>(null);
+
+  useShowcaseAction((event) => {
+    if (event.type === 'rapor:set-theme') {
+      setTheme(event.theme);
+    }
+  });
 
   const year = BASELINE_HISTORICAL_YEAR;
 
@@ -393,7 +400,10 @@ export function RaporDaerahTab({ selectedCode, onSelectCode }: RaporDaerahTabPro
       </section>
 
       {/* RIGHT: LIVE 9:16 CANVAS PREVIEW */}
-      <section className="flex flex-col items-center rounded-2xl border border-[#E5E4DF] bg-white p-5 shadow-[0_1px_2px_rgba(17,17,17,0.03)] lg:col-span-6">
+      <section
+        data-showcase-id="play-rapor-canvas"
+        className="flex flex-col items-center rounded-2xl border border-[#E5E4DF] bg-white p-5 shadow-[0_1px_2px_rgba(17,17,17,0.03)] lg:col-span-6"
+      >
         <div className="mb-3 flex w-full items-center justify-between gap-2">
           <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#71717A]">
             Live Preview · Kanvas 9:16 Murni

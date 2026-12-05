@@ -35,6 +35,7 @@ import type {
   SpatialLevel,
 } from '../types/telemetry';
 import { buildCompareUrl } from '../utils/urlState';
+import { prefersReducedMotion, useShowcaseAction } from '../utils/showcaseBridge';
 
 type SortField =
   | 'rank'
@@ -149,6 +150,17 @@ export function RankingsPage() {
     }
     setSearchParams(nextParams, { replace: true });
   };
+
+  useShowcaseAction((event) => {
+    if (event.type === 'rankings:set-archetype') {
+      handleArchetypeChange(event.archetype);
+    } else if (event.type === 'rankings:scroll-top') {
+      tableScrollRef.current?.scrollTo({
+        top: event.topPx,
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+      });
+    }
+  });
 
   const rawRecords = useMemo(() => getRecordsByLevel(level), [level]);
 
@@ -438,7 +450,10 @@ export function RankingsPage() {
         </header>
 
         {/* Filter Bar */}
-        <section className="tactical-card space-y-2.5 rounded-2xl p-3.5">
+        <section
+          data-showcase-id="rankings-filter-bar"
+          className="tactical-card space-y-2.5 rounded-2xl p-3.5"
+        >
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-12">
             <div className="relative lg:col-span-3">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
@@ -560,7 +575,10 @@ export function RankingsPage() {
         </section>
 
         {/* DESKTOP VIRTUALIZED TABLE */}
-        <section className="tactical-card hidden overflow-hidden rounded-2xl md:block">
+        <section
+          data-showcase-id="rankings-virtual-table"
+          className="tactical-card hidden overflow-hidden rounded-2xl md:block"
+        >
           <div className="grid grid-cols-[36px_54px_minmax(170px,1.7fr)_150px_92px_88px_84px_76px_64px_56px_46px] items-center gap-2 border-b border-slate-800 bg-slate-950/90 px-4 py-3 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-400">
             <span className="text-center">Pilih</span>
             <button

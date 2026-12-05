@@ -11,6 +11,7 @@ import {
 import { ENDOWMENT_META } from '../../data/regionalEndowments';
 import type { ActionRecommendation, DiagnosticReport } from '../../types/diagnostics';
 import { buildSimulatorPresetUrl } from './archetypeStyles';
+import { useShowcaseAction } from '../../utils/showcaseBridge';
 
 interface DualTrackPlaybookProps {
   report: DiagnosticReport;
@@ -30,12 +31,19 @@ function formatPresetSummary(action: ActionRecommendation): string[] {
 export function DualTrackPlaybook({ report }: DualTrackPlaybookProps) {
   const [activeTrack, setActiveTrack] = useState<ActionRecommendation['track']>('masyarakat-umkm');
 
+  useShowcaseAction((event) => {
+    if (event.type === 'dossier:set-playbook-track') {
+      setActiveTrack(event.track);
+    }
+  });
+
   const isCommunity = activeTrack === 'masyarakat-umkm';
   const activeActions = isCommunity ? report.communityActions : report.governmentActions;
 
   return (
     <div
       data-testid="dual-track-playbook"
+      data-showcase-id="dossier-dual-playbook"
       className="break-inside-avoid rounded-2xl border border-[#E5E4DF] bg-white p-5 shadow-[0_1px_2px_rgba(17,17,17,0.03)]"
     >
       {/* Header & Track Segmented Tabs */}
@@ -165,6 +173,7 @@ export function DualTrackPlaybook({ report }: DualTrackPlaybookProps) {
                 <Link
                   to={simUrl}
                   data-testid={`test-in-simulator-btn-${idx}`}
+                  data-showcase-id={idx === 0 ? 'dossier-playbook-sim-cta' : undefined}
                   className="inline-flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg bg-[#111111] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#27272A]"
                 >
                   <span className="inline-flex items-center gap-1.5">

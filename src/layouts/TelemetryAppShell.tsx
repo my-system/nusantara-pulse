@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import {
   BookOpen,
@@ -23,6 +23,15 @@ import { safeGetStorage, safeSetStorage } from '../utils/urlState';
 import { CommandPalette } from '../components/ui/CommandPalette';
 import { ShortcutsModal } from '../components/ui/ShortcutsModal';
 import { BpsSyncStatusIndicator } from '../components/ui/BpsSyncStatusIndicator';
+import { ExportStudioModal } from '../components/ui/ExportStudioModal';
+import { useShowcaseAction, type ShowcaseActionEvent } from '../utils/showcaseBridge';
+import { renderFallbackMapDataUrl, type ExportAspectRatio } from '../utils/studioExport';
+
+const ShowcaseDirector = lazy(() =>
+  import('../components/showcase/ShowcaseDirector').then((m) => ({
+    default: m.ShowcaseDirector,
+  })),
+);
 
 interface NavItem {
   to: string;
@@ -61,6 +70,9 @@ export function TelemetryAppShell() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+  const [showcaseExportOpen, setShowcaseExportOpen] = useState(false);
+  const [showcaseExportRatio, setShowcaseExportRatio] = useState<ExportAspectRatio>('16:9');
+  const [showcaseExportDataUrl, setShowcaseExportDataUrl] = useState('');
 
   const isExplorerRoute = location.pathname.startsWith('/explorer');
   const hideChrome = isShowcaseMode || zenMode;
@@ -77,12 +89,49 @@ export function TelemetryAppShell() {
     setZenMode((prev) => !prev);
   }, []);
 
+  // Babak 08 Director's Cut bridge: opens/closes global CommandPalette & ExportStudioModal
+  const handleShellShowcaseAction = useCallback((event: ShowcaseActionEvent) => {
+    if (event.type === 'shell:palette-open') {
+      setShortcutsOpen(false);
+      setShowcaseExportOpen(false);
+      setPaletteOpen(true);
+    } else if (event.type === 'shell:palette-close') {
+      setPaletteOpen(false);
+    } else if (event.type === 'shell:export-preview-open') {
+      setPaletteOpen(false);
+      setShowcaseExportRatio(event.ratio);
+      setShowcaseExportDataUrl(
+        renderFallbackMapDataUrl({
+          spatialLevel: 'regency',
+          metricId: 'pdrb_per_kapita',
+          year: 2025,
+          colorScaleMode: 'standard',
+          selectedRegionCode: '7206',
+        }),
+      );
+      setShowcaseExportOpen(true);
+    } else if (event.type === 'shell:export-preview-ratio') {
+      setShowcaseExportRatio(event.ratio);
+    } else if (event.type === 'shell:export-preview-close') {
+      setShowcaseExportOpen(false);
+    }
+  }, []);
+
+  useShowcaseAction(handleShellShowcaseAction);
+
+  useEffect(() => {
+    if (!isShowcaseMode) {
+      setShowcaseExportOpen(false);
+    }
+  }, [isShowcaseMode]);
+
   useEffect(() => {
     setMobileMoreOpen(false);
   }, [location.pathname, location.search]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (isShowcaseMode) return;
       const target = e.target as HTMLElement | null;
       const isTyping =
         target &&
@@ -98,7 +147,7 @@ export function TelemetryAppShell() {
         return;
       }
 
-      if (isTyping || isShowcaseMode) return;
+      if (isTyping) return;
 
       if (e.key === '?') {
         e.preventDefault();
@@ -555,6 +604,23 @@ export function TelemetryAppShell() {
         open={shortcutsOpen}
         onClose={() => setShortcutsOpen(false)}
       />
+      <ExportStudioModal
+        open={showcaseExportOpen}
+        onClose={() => setShowcaseExportOpen(false)}
+        sourceDataUrl={showcaseExportDataUrl}
+        title="Peta Spasial PDRB per Kapita · Kab. Morowali (2025)"
+        subtitle="Visualisasi 514 Kabupaten/Kota Indonesia · Nusantara Pulse 3D"
+        year={2025}
+        sourceLabel="BPS — Produk Domestik Regional Bruto per Kapita ADHB (2025)"
+        filenamePrefix="peta-pdrb-morowali-7206"
+        defaultRatio={showcaseExportRatio}
+        contentBg="#F2EFE9"
+      />
+
+      {/* Persistent Cross-Route Showcase Director (portaled to document.body) */}
+      <Suspense fallback={null}>
+        {isShowcaseMode && <ShowcaseDirector />}
+      </Suspense>
     </div>
   );
 }

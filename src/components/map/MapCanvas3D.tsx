@@ -459,20 +459,28 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
     });
   }, [flyToNonce, isShowcaseMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Continuous 60 FPS documentary camera director for Showcase Mode (zero React re-renders per frame)
+  // Continuous 60 FPS documentary camera director for Showcase Mode (supports both Director's Cut & Atlas Audio)
   useEffect(() => {
     if (!isShowcaseMode || !webglSupported || force2DFallback) return undefined;
 
     let rafId: number | null = null;
+    let disposed = false;
     let lastHandledSeek = showcaseRuntime.seekNonce;
     let lastHandledResume = showcaseRuntime.resumeNonce;
     let resumeFromCam: CameraViewState | null = null;
     let resumeStartMs = 0;
     const RESUME_BLEND_MS = 650;
 
-    const applyShowcaseCamera = (cam: CameraViewState) => {
+    const resolveTargetCamera = (): CameraViewState | null => {
+      if (showcaseRuntime.mode === 'directors-cut') {
+        return showcaseRuntime.directorCamera;
+      }
+      return interpolateShowcaseCamera(showcaseRuntime.timeSec);
+    };
+
+    const applyShowcaseCamera = (cam: CameraViewState | null) => {
       const map = mapRef.current;
-      if (!map) return;
+      if (!map || !cam || disposed) return;
       isOrbitFrameRef.current = true;
       try {
         map.jumpTo({
@@ -481,25 +489,26 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
           pitch: cam.pitch,
           bearing: cam.bearing,
         });
+      } catch {
+        // Map may have been disposed during rapid route switch
       } finally {
         isOrbitFrameRef.current = false;
       }
     };
 
     // Snap cleanly to opening showcase frame immediately on entering Showcase Mode
-    applyShowcaseCamera(interpolateShowcaseCamera(showcaseRuntime.timeSec));
+    applyShowcaseCamera(resolveTargetCamera());
 
     const tickShowcaseCamera = (now: number) => {
+      if (disposed) return;
       const map = mapRef.current;
       if (map) {
-        // Live timeline scrubber preview even when paused
         if (showcaseRuntime.seekNonce !== lastHandledSeek) {
           lastHandledSeek = showcaseRuntime.seekNonce;
           resumeFromCam = null;
-          applyShowcaseCamera(interpolateShowcaseCamera(showcaseRuntime.timeSec));
+          applyShowcaseCamera(resolveTargetCamera());
         }
 
-        // Smooth crane blend back onto track when resuming from Pause-then-Explore
         if (showcaseRuntime.resumeNonce !== lastHandledResume) {
           lastHandledResume = showcaseRuntime.resumeNonce;
           const center = map.getCenter();
@@ -514,15 +523,17 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
         }
 
         if (showcaseRuntime.isPlaying) {
-          const target = interpolateShowcaseCamera(showcaseRuntime.timeSec);
-          if (resumeFromCam) {
-            const progress = Math.min(1, (now - resumeStartMs) / RESUME_BLEND_MS);
-            applyShowcaseCamera(blendCameraStates(resumeFromCam, target, progress));
-            if (progress >= 1) {
-              resumeFromCam = null;
+          const target = resolveTargetCamera();
+          if (target) {
+            if (resumeFromCam) {
+              const progress = Math.min(1, (now - resumeStartMs) / RESUME_BLEND_MS);
+              applyShowcaseCamera(blendCameraStates(resumeFromCam, target, progress));
+              if (progress >= 1) {
+                resumeFromCam = null;
+              }
+            } else {
+              applyShowcaseCamera(target);
             }
-          } else {
-            applyShowcaseCamera(target);
           }
         }
       }
@@ -532,6 +543,7 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
 
     rafId = window.requestAnimationFrame(tickShowcaseCamera);
     return () => {
+      disposed = true;
       if (rafId !== null) window.cancelAnimationFrame(rafId);
     };
   }, [isShowcaseMode, webglSupported, force2DFallback, mapInstanceKey]);

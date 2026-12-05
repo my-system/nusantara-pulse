@@ -19,6 +19,7 @@ export function LinkedScatterPlot() {
   const scatterYMetricId = useTelemetryStore((s) => s.scatterYMetricId);
   const selectedRegionCode = useTelemetryStore((s) => s.selectedRegionCode);
   const hoveredRegionCode = useTelemetryStore((s) => s.hoveredRegionCode);
+  const isShowcaseMode = useTelemetryStore((s) => s.isShowcaseMode);
   const setScatterXMetricId = useTelemetryStore((s) => s.setScatterXMetricId);
   const setScatterYMetricId = useTelemetryStore((s) => s.setScatterYMetricId);
   const setHoveredRegion = useTelemetryStore((s) => s.setHoveredRegion);
@@ -231,7 +232,12 @@ export function LinkedScatterPlot() {
     if (!chart) return;
 
     chart.dispatchAction({ type: 'downplay', seriesIndex: [0, 1, 2, 3] });
-    if (!hoveredRegionCode) return;
+    if (!hoveredRegionCode) {
+      if (isShowcaseMode) {
+        chart.dispatchAction({ type: 'hideTip' });
+      }
+      return;
+    }
 
     const target = pointLookupRef.current.get(hoveredRegionCode);
     if (target) {
@@ -240,8 +246,15 @@ export function LinkedScatterPlot() {
         seriesIndex: target.seriesIndex,
         dataIndex: target.dataIndex,
       });
+      if (isShowcaseMode) {
+        chart.dispatchAction({
+          type: 'showTip',
+          seriesIndex: target.seriesIndex,
+          dataIndex: target.dataIndex,
+        });
+      }
     }
-  }, [instanceRef, hoveredRegionCode]);
+  }, [instanceRef, hoveredRegionCode, isShowcaseMode]);
 
   return (
     <div className="flex h-full flex-col gap-2.5">

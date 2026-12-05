@@ -203,6 +203,7 @@ export function RegionalTemporalTrendsChart({
     <section
       id="regional-temporal-trends"
       data-testid="regional-temporal-trends"
+      data-showcase-id="overview-temporal-trends"
       aria-label="Analisis Tren Temporal PDRB dan HDI Wilayah"
       className="rounded-xl border border-[#E5E4DF] bg-white p-5 shadow-[0_1px_2px_rgba(17,17,17,0.03)]"
     >

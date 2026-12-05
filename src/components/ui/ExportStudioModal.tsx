@@ -8,6 +8,7 @@ import {
   downloadCanvasAsPng,
   slugifyRegionName,
 } from '../../features/interactive/raporCanvasRenderer';
+import { useTelemetryStore } from '../../store/useTelemetryStore';
 
 export interface ExportStudioModalProps {
   open: boolean;
@@ -51,6 +52,7 @@ export function ExportStudioModal({
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (useTelemetryStore.getState().isShowcaseMode) return;
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);

@@ -311,7 +311,10 @@ export function RegionDossierPage() {
         </div>
 
         {/* HERO DOSSIER HEADER + MINI SVG LOCATOR */}
-        <section className="tactical-card grid grid-cols-1 gap-6 rounded-2xl p-5 lg:grid-cols-12 lg:p-6">
+        <section
+          data-showcase-id="dossier-hero"
+          className="tactical-card grid grid-cols-1 gap-6 rounded-2xl p-5 lg:grid-cols-12 lg:p-6"
+        >
           <div className="space-y-4 lg:col-span-8">
             <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
               <span className="rounded-md border border-cyan-500/40 bg-cyan-500/12 px-2 py-0.5 font-semibold text-cyan-300 tabular-nums">

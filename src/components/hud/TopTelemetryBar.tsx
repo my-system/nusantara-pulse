@@ -336,9 +336,10 @@ export function TopTelemetryBar({ onExportMap }: TopTelemetryBarProps = {}) {
           {!isStoryMode && (
             <button
               type="button"
-              onClick={startShowcaseMode}
-              aria-label="Putar Animasi Showcase dengan Voice-Over"
-              title="Putar Animasi Showcase (VO)"
+              data-testid="explorer-showcase-btn"
+              onClick={() => startShowcaseMode('directors-cut')}
+              aria-label="Putar Showcase Director's Cut (9 Babak dengan Voice-Over)"
+              title="Putar Director's Cut Showcase (9 Babak · VO)"
               className="inline-flex h-11 w-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#B8652B]/40 bg-[#B8652B]/10 text-xs font-semibold text-[#9A4E1C] transition-colors hover:border-[#B8652B] hover:bg-[#B8652B]/15 sm:h-9 sm:w-auto sm:px-3"
             >
               <Film className="h-4 w-4 sm:h-3.5 sm:w-3.5" />

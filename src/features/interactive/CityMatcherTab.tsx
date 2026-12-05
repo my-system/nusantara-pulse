@@ -24,6 +24,7 @@ import {
 } from '../../engine/cityMatcherEngine';
 import type { IslandGroup } from '../../types/telemetry';
 import { buildCompareUrl } from '../../utils/urlState';
+import { useShowcaseAction } from '../../utils/showcaseBridge';
 
 interface SliderMeta {
   key: keyof Pick<
@@ -116,6 +117,14 @@ export function CityMatcherTab() {
     setSearchParams(serializeMatcherParams(next), { replace: true });
   };
 
+  useShowcaseAction((event) => {
+    if (event.type !== 'matcher:select-preset') return;
+    const found = CITY_MATCHER_PRESETS.find((p) => p.id === event.presetId);
+    if (found) {
+      updatePrefs({ ...found.prefs });
+    }
+  });
+
   const results = useMemo(
     () => rankIdealCities(REGENCIES_DATA, prefs, BASELINE_HISTORICAL_YEAR, 10),
     [prefs],
@@ -158,7 +167,7 @@ export function CityMatcherTab() {
   return (
     <div data-testid="city-matcher-tab" className="space-y-5">
       {/* 4 ONE-CLICK PERSONA PRESETS */}
-      <section aria-label="Preset Persona Kota Ideal">
+      <section aria-label="Preset Persona Kota Ideal" data-showcase-id="play-matcher-presets">
         <div className="mb-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#71717A]">
             <Sparkles className="h-3.5 w-3.5 text-[#B8652B]" />
@@ -331,7 +340,7 @@ export function CityMatcherTab() {
         </section>
 
         {/* RIGHT: TOP 5 PODIUM + #6–#10 RUNNER UPS */}
-        <section className="space-y-4 lg:col-span-7">
+        <section data-showcase-id="play-matcher-podium" className="space-y-4 lg:col-span-7">
           {!topOne ? (
             <div className="rounded-2xl border border-[#E5E4DF] bg-white p-8 text-center">
               <p className="text-sm font-semibold text-[#111111]">

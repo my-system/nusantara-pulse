@@ -17,7 +17,10 @@ export const createStoryShowcaseSlice: StateCreator<
   isStoryMode: false,
   activeStoryStep: 0,
   isShowcaseMode: false,
+  showcaseMode: 'directors-cut',
   showcaseShowDock: false,
+  showcasePausedByUser: false,
+  showcaseActiveChapter: 1,
 
   startStoryMode: () => {
     const first = STORY_CHAPTERS[0];
@@ -86,9 +89,12 @@ export const createStoryShowcaseSlice: StateCreator<
     }
   },
 
-  startShowcaseMode: () =>
+  startShowcaseMode: (mode = 'directors-cut') =>
     set({
       isShowcaseMode: true,
+      showcaseMode: mode,
+      showcasePausedByUser: false,
+      showcaseActiveChapter: 1,
       isStoryMode: false,
       isMethodologyOpen: false,
       isSearchOpen: false,
@@ -100,13 +106,32 @@ export const createStoryShowcaseSlice: StateCreator<
       hoveredBivariateCell: null,
       showcaseShowDock: false,
       selectedRegionCode: null,
+      hoveredRegionCode: null,
       isAnalyticsLabOpen: false,
     }),
+
+  setShowcaseMode: (mode) =>
+    set({
+      showcaseMode: mode,
+      showcasePausedByUser: false,
+      showcaseActiveChapter: 1,
+      highlightedCodes: [],
+      selectedRegionCode: null,
+      hoveredRegionCode: null,
+      isAnalyticsLabOpen: false,
+      showcaseShowDock: false,
+    }),
+
+  setShowcasePausedByUser: (paused) => set({ showcasePausedByUser: paused }),
+
+  setShowcaseActiveChapter: (chapter) => set({ showcaseActiveChapter: chapter }),
 
   exitShowcaseMode: () =>
     set((state) => ({
       isShowcaseMode: false,
       showcaseShowDock: false,
+      showcasePausedByUser: false,
+      showcaseActiveChapter: 1,
       isSearchOpen: false,
       highlightedCodes: [],
       selectedRegionCode: null,
@@ -124,6 +149,7 @@ export const createStoryShowcaseSlice: StateCreator<
       timelineHorizon: 'historical',
       primaryMetricId: 'pdrb_per_kapita',
       secondaryMetricId: 'konektivitas',
+      arcCategoryFilter: 'all',
       cameraViewState: { ...INDONESIA_DEFAULT_CAMERA },
       cameraTransitionDuration: 950,
       flyToNonce: state.flyToNonce + 1,
@@ -134,6 +160,7 @@ export const createStoryShowcaseSlice: StateCreator<
       const clampedYear = clampTimelineYear(cue.activeYear);
       const nextCamera = cue.camera ? { ...cue.camera } : state.cameraViewState;
       return {
+        showcaseActiveChapter: cue.chapterIndex,
         spatialLevel: cue.spatialLevel,
         vizMode: cue.vizMode,
         activeYear: clampedYear,
@@ -150,6 +177,37 @@ export const createStoryShowcaseSlice: StateCreator<
         cameraViewState: nextCamera,
         cameraTransitionDuration: cue.cameraDurationMs ?? 1800,
         flyToNonce: cue.camera ? state.flyToNonce + 1 : state.flyToNonce,
+      };
+    }),
+
+  applyDirectorMapState: (patch) =>
+    set((state) => {
+      const clampedYear =
+        patch.activeYear !== undefined ? clampTimelineYear(patch.activeYear) : state.activeYear;
+      return {
+        spatialLevel: patch.spatialLevel ?? state.spatialLevel,
+        vizMode: patch.vizMode ?? state.vizMode,
+        activeYear: clampedYear,
+        timelineHorizon: getYearHorizon(clampedYear),
+        primaryMetricId: patch.primaryMetricId ?? state.primaryMetricId,
+        secondaryMetricId: patch.secondaryMetricId ?? state.secondaryMetricId,
+        highlightedCodes: patch.highlightedCodes ?? state.highlightedCodes,
+        selectedRegionCode:
+          patch.selectedRegionCode !== undefined
+            ? patch.selectedRegionCode
+            : state.selectedRegionCode,
+        hoveredRegionCode:
+          patch.hoveredRegionCode !== undefined
+            ? patch.hoveredRegionCode
+            : state.hoveredRegionCode,
+        arcCategoryFilter: patch.arcCategoryFilter ?? state.arcCategoryFilter,
+        showcaseShowDock:
+          patch.showControlDock !== undefined ? patch.showControlDock : state.showcaseShowDock,
+        isAnalyticsLabOpen:
+          patch.showAnalyticsLab !== undefined ? patch.showAnalyticsLab : state.isAnalyticsLabOpen,
+        activeAnalyticsTab: patch.analyticsTab ?? state.activeAnalyticsTab,
+        scatterXMetricId: patch.scatterXMetricId ?? state.scatterXMetricId,
+        scatterYMetricId: patch.scatterYMetricId ?? state.scatterYMetricId,
       };
     }),
 });

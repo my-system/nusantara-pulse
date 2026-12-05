@@ -1,8 +1,8 @@
 import { Suspense, lazy } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
 import { TelemetryAppShell } from '../layouts/TelemetryAppShell';
+import OverviewPage from '../pages/OverviewPage';
 
-const OverviewPage = lazy(() => import('../pages/OverviewPage'));
 const ExplorerPage = lazy(() => import('../pages/ExplorerPage'));
 const RegionDossierPage = lazy(() => import('../pages/RegionDossierPage'));
 const StoriesIndexPage = lazy(() => import('../pages/StoriesIndexPage'));

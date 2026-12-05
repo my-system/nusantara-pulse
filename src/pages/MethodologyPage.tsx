@@ -232,7 +232,7 @@ export function MethodologyPage() {
         </section>
 
         {/* SECTION 2: INTERACTIVE KEMENDAGRI <-> BPS CROSSWALK LOOKUP */}
-        <section aria-label="Crosswalk Kemendagri dan BPS">
+        <section aria-label="Crosswalk Kemendagri dan BPS" data-showcase-id="methodology-crosswalk">
           <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
@@ -357,7 +357,10 @@ export function MethodologyPage() {
         </section>
 
         {/* SECTION 4: STATIC-FIRST $0 VERCEL ARCHITECTURE DIAGRAM */}
-        <section aria-label="Arsitektur Static-First Vercel">
+        <section
+          aria-label="Arsitektur Static-First Vercel"
+          data-showcase-id="methodology-architecture"
+        >
           <div className="mb-3 flex items-center gap-2">
             <Cpu className="h-4 w-4 text-emerald-400" />
             <h2 className="font-display text-lg font-semibold text-slate-100">

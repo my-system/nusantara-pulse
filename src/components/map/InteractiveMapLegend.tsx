@@ -157,10 +157,11 @@ export function InteractiveMapLegend() {
       <aside
         aria-label="Legenda Aktif Presentasi"
         data-testid="showcase-compact-legend"
-        className="hud-panel pointer-events-none fixed right-3 top-[68px] z-20 hidden w-[238px] rounded-xl p-2.5 shadow-2xl sm:block"
+        data-showcase-id="explorer-bivariate-legend"
+        className="hud-panel pointer-events-none fixed right-3 top-[68px] z-20 hidden w-[244px] rounded-xl p-2.5 shadow-2xl sm:block"
       >
         <div className="mb-1.5 flex items-center justify-between gap-2">
-          <span className="truncate font-mono text-[10px] font-semibold uppercase tracking-wider text-cyan-300">
+          <span className="truncate font-mono text-[10px] font-bold uppercase tracking-wider text-[#B8652B]">
             {isBivariate
               ? 'Matriks Bivariate 3D'
               : isFlow
@@ -168,8 +169,8 @@ export function InteractiveMapLegend() {
                 : primaryInd.shortLabel}
           </span>
           <span
-            className={`shrink-0 font-mono text-[9px] tabular-nums ${
-              isProjected ? 'text-amber-300' : 'text-slate-400'
+            className={`shrink-0 font-mono text-[9px] font-semibold tabular-nums ${
+              isProjected ? 'text-[#9A4E1C]' : 'text-[#52525B]'
             }`}
           >
             {activeYear} · {isProjected ? 'Proyeksi' : 'Historis'}

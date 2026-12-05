@@ -27,11 +27,6 @@ const StoryTourOverlay = lazy(() =>
     default: m.StoryTourOverlay,
   })),
 );
-const ShowcaseDirector = lazy(() =>
-  import('../components/showcase/ShowcaseDirector').then((m) => ({
-    default: m.ShowcaseDirector,
-  })),
-);
 const MethodologyModal = lazy(() =>
   import('../components/modals/MethodologyModal').then((m) => ({
     default: m.MethodologyModal,
@@ -48,7 +43,6 @@ export function ExplorerPage() {
 
   const selectedRegionCode = useTelemetryStore((s) => s.selectedRegionCode);
   const isStoryMode = useTelemetryStore((s) => s.isStoryMode);
-  const isShowcaseMode = useTelemetryStore((s) => s.isShowcaseMode);
   const isMethodologyOpen = useTelemetryStore((s) => s.isMethodologyOpen);
   const spatialLevel = useTelemetryStore((s) => s.spatialLevel);
   const activeYear = useTelemetryStore((s) => s.activeYear);
@@ -96,8 +90,8 @@ export function ExplorerPage() {
     if (parsed.focus) {
       selectRegion(parsed.focus, true);
     }
-    if (parsed.showcase) {
-      startShowcaseMode();
+    if (parsed.showcase && !useTelemetryStore.getState().isShowcaseMode) {
+      startShowcaseMode('atlas-audio');
     }
   }, [
     rawQuery,
@@ -130,7 +124,6 @@ export function ExplorerPage() {
         {selectedRegionCode && <RegionalIntelligenceDrawer />}
         <AnalyticsLab />
         {isStoryMode && <StoryTourOverlay />}
-        {isShowcaseMode && <ShowcaseDirector />}
         {isMethodologyOpen && <MethodologyModal />}
       </Suspense>
 

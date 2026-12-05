@@ -30,6 +30,7 @@ export function NationalProblemRadar({ year }: NationalProblemRadarProps) {
     <section
       aria-label="Peta Masalah Nasional"
       data-testid="national-problem-radar"
+      data-showcase-id="overview-radar-extractive"
       className="rounded-xl border border-[#E5E4DF] bg-white p-5 shadow-[0_1px_2px_rgba(17,17,17,0.03)]"
     >
       <div className="flex flex-wrap items-end justify-between gap-3">

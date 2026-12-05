@@ -9,6 +9,7 @@ import { computeRegionStats, getMetricValue } from '../engine/analyticsEngine';
 import { interpolateRamp, valueToPerceptualRatio } from '../utils/colorScales';
 import { useEChartsInstance } from '../hooks/useEChartsInstance';
 import { VectorIndonesiaMap } from '../components/map/VectorIndonesiaMap';
+import { smoothScrollElement, useShowcaseAction } from '../utils/showcaseBridge';
 
 export function StoryReaderPage() {
   const { slug } = useParams<{ slug: string }>();
@@ -29,6 +30,13 @@ export function StoryReaderPage() {
   useEffect(() => {
     setActiveStepIdx(0);
   }, [slug]);
+
+  useShowcaseAction((event) => {
+    if (event.type !== 'story:scroll-step' || !article) return;
+    const clamped = Math.max(0, Math.min(article.steps.length - 1, event.stepIndex));
+    setActiveStepIdx(clamped);
+    smoothScrollElement(stepRefs.current[clamped], 'center');
+  });
 
   // IntersectionObserver syncs narrative scroll steps with sticky SVG map & ECharts stage
   useEffect(() => {
@@ -204,7 +212,10 @@ export function StoryReaderPage() {
         {/* SPLIT SCROLLYTELLING LAYOUT */}
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
           {/* STICKY VISUAL STAGE (Top-pinned on mobile, Right-sticky on desktop) */}
-          <aside className="sticky top-2 z-20 order-1 space-y-3 lg:sticky lg:top-6 lg:order-2 lg:col-span-7">
+          <aside
+            data-showcase-id="story-sticky-stage"
+            className="sticky top-2 z-20 order-1 space-y-3 lg:sticky lg:top-6 lg:order-2 lg:col-span-7"
+          >
             <div className="tactical-card rounded-2xl p-3.5 sm:p-4">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <div>
@@ -253,6 +264,7 @@ export function StoryReaderPage() {
                     stepRefs.current[idx] = el;
                   }}
                   data-step-index={idx}
+                  data-showcase-id={`story-step-${idx}`}
                   onClick={() => setActiveStepIdx(idx)}
                   className={`cursor-pointer rounded-2xl border p-5 transition-all duration-200 ${
                     isActive

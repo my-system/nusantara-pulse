@@ -26,6 +26,7 @@ import { useEChartsInstance } from '../hooks/useEChartsInstance';
 import type { RegionRecord } from '../types/telemetry';
 import { parseCompareCodes } from '../utils/urlState';
 import { ExportStudioModal } from '../components/ui/ExportStudioModal';
+import { useShowcaseAction } from '../utils/showcaseBridge';
 
 /**
  * Curated Monolith Swiss Editorial Light palette:
@@ -105,6 +106,12 @@ export function ComparePage() {
   const barRef = useRef<HTMLDivElement | null>(null);
   const radarChartRef = useEChartsInstance(radarRef);
   const barChartRef = useEChartsInstance(barRef);
+
+  useShowcaseAction((event) => {
+    if (event.type === 'compare:set-bar-metric') {
+      setBarMetricId(event.metricId);
+    }
+  });
 
   const year = BASELINE_HISTORICAL_YEAR;
 
@@ -569,7 +576,10 @@ export function ComparePage() {
         {/* CHARTS GRID: Normalized Radar + Horizontal Absolute Comparison Bar */}
         <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           {/* Left: 6-Axis Radar */}
-          <div className="rounded-xl border border-[#E5E4DF] bg-white p-5 shadow-[0_1px_2px_rgba(17,17,17,0.03)] lg:col-span-6">
+          <div
+            data-showcase-id="compare-radar-chart"
+            className="rounded-xl border border-[#E5E4DF] bg-white p-5 shadow-[0_1px_2px_rgba(17,17,17,0.03)] lg:col-span-6"
+          >
             <div className="mb-3 flex items-start justify-between gap-2 border-b border-[#ECEAE4] pb-3">
               <div>
                 <h2 className="font-display text-sm font-bold text-[#111111]">
@@ -614,7 +624,10 @@ export function ComparePage() {
           </div>
 
           {/* Right: Horizontal Absolute Comparison Bar + Live Spread Strip */}
-          <div className="flex flex-col justify-between rounded-xl border border-[#E5E4DF] bg-white p-5 shadow-[0_1px_2px_rgba(17,17,17,0.03)] lg:col-span-6">
+          <div
+            data-showcase-id="compare-bar-chart"
+            className="flex flex-col justify-between rounded-xl border border-[#E5E4DF] bg-white p-5 shadow-[0_1px_2px_rgba(17,17,17,0.03)] lg:col-span-6"
+          >
             <div>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#ECEAE4] pb-3">
                 <div className="min-w-0">

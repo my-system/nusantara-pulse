@@ -15,6 +15,8 @@ import { BASELINE_HISTORICAL_YEAR } from '../../data/indicators';
 import { REGENCIES_DATA } from '../../data/regenciesSeed';
 import { diagnoseRegion } from '../../engine/diagnosticEngine';
 import {
+  QUIZ_CATEGORY_MAP,
+  buildCanonicalPairKey,
   buildQuizShareText,
   evaluateQuizDirectionGuess,
   formatQuizMetric,
@@ -24,7 +26,10 @@ import {
   type QuizGuessDirection,
   type QuizRound,
 } from '../../engine/quizEngine';
+import { getMetricValue } from '../../engine/analyticsEngine';
 import { buildCompareUrl, safeGetStorage, safeSetStorage } from '../../utils/urlState';
+import { useTelemetryStore } from '../../store/useTelemetryStore';
+import { useShowcaseAction } from '../../utils/showcaseBridge';
 
 const STORAGE_BEST_ENDLESS = 'np3d_quiz_best_endless';
 const STORAGE_BEST_CHALLENGE = 'np3d_quiz_best_challenge10';
@@ -177,10 +182,11 @@ export function TebakNusantaraTab() {
     setPhase('guessing');
   }, [phase, shouldEndAfterReveal, roundNumber]);
 
-  // Keyboard shortcut: Enter or Space advances to next round after reveal
+  // Keyboard shortcut: Enter or Space advances to next round after reveal (guarded during Showcase)
   useEffect(() => {
     if (phase !== 'revealed') return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (useTelemetryStore.getState().isShowcaseMode) return;
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
       if (e.key === 'Enter' || e.key === ' ') {
@@ -191,6 +197,61 @@ export function TebakNusantaraTab() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [phase, handleAdvance]);
+
+  const handleGuessRef = useRef(handleGuess);
+  handleGuessRef.current = handleGuess;
+
+  useShowcaseAction((event) => {
+    if (event.type === 'quiz:load-demo-round') {
+      const regionA = REGENCIES_DATA.find((r) => r.bpsCode === event.codeA);
+      const regionB = REGENCIES_DATA.find((r) => r.bpsCode === event.codeB);
+      const category = QUIZ_CATEGORY_MAP[event.categoryId];
+      if (!regionA || !regionB || !category) return;
+
+      const valueA = getMetricValue(regionA, category.metricId, BASELINE_HISTORICAL_YEAR);
+      const valueB = getMetricValue(regionB, category.metricId, BASELINE_HISTORICAL_YEAR);
+      const correctDirection: QuizGuessDirection = valueB > valueA ? 'higher' : 'lower';
+      const promptWinnerCode =
+        category.promptDirection === 'higher'
+          ? valueB > valueA
+            ? regionB.bpsCode
+            : regionA.bpsCode
+          : valueB < valueA
+            ? regionB.bpsCode
+            : regionA.bpsCode;
+      const denom = Math.max(Math.abs(valueA), Math.abs(valueB), 1e-6);
+      const relativeDiffPct = Number(((Math.abs(valueA - valueB) / denom) * 100).toFixed(1));
+      const higher = valueB > valueA ? regionB : regionA;
+      const lower = valueB > valueA ? regionA : regionB;
+      const hiVal = Math.max(valueA, valueB);
+      const loVal = Math.min(valueA, valueB);
+      const diffAbs = hiVal - loVal;
+
+      const demoRound: QuizRound = {
+        roundNumber: 1,
+        pairKey: buildCanonicalPairKey(regionA.bpsCode, regionB.bpsCode, category.id),
+        category,
+        regionA,
+        regionB,
+        valueA,
+        valueB,
+        correctDirection,
+        promptWinnerCode,
+        relativeDiffPct,
+        funFact: `${higher.name} mencatat ${category.shortLabel} ${formatQuizMetric(hiVal, category)}, unggul ${diffAbs.toFixed(2).replace('.', ',')} ${category.unit} dibanding ${lower.name} (${formatQuizMetric(loVal, category)}).`,
+      };
+
+      highlightRoundRef.current = demoRound;
+      setMode('endless');
+      setRoundNumber(1);
+      setCurrentRound(demoRound);
+      setLastGuessCorrect(null);
+      setAnimatedValueB(0);
+      setPhase('guessing');
+    } else if (event.type === 'quiz:trigger-guess') {
+      handleGuessRef.current(event.direction);
+    }
+  });
 
   const handleShareScore = () => {
     const finalMetric = mode === 'endless' ? score : score;
@@ -347,7 +408,7 @@ export function TebakNusantaraTab() {
         </section>
       ) : (
         /* ACTIVE DUEL STAGE */
-        <section className="space-y-4">
+        <section data-showcase-id="play-quiz-arena" className="space-y-4">
           {/* Category Prompt Strip */}
           <div className="rounded-2xl border border-[#E5E4DF] bg-white px-5 py-4 text-center shadow-[0_1px_2px_rgba(17,17,17,0.03)]">
             <div className="flex flex-wrap items-center justify-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-wider">

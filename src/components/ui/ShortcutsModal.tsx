@@ -26,10 +26,11 @@ const SHORTCUT_GROUPS = [
     ],
   },
   {
-    title: 'Showcase Director (Mode Presentasi)',
+    title: "Showcase Director's Cut (9 Babak)",
     items: [
-      { keys: ['Space'], desc: 'Jeda / Lanjutkan narasi & eksplorasi bebas (Pause-then-Explore)' },
-      { keys: ['←', '→'], desc: 'Lompat ke babak narasi sebelumnya / berikutnya (01–06)' },
+      { keys: ['Space'], desc: 'Jeda / Lanjutkan narasi & eksplorasi bebas (Safe Manual Takeover)' },
+      { keys: ['←', '→'], desc: 'Lompat ke babak narasi sebelumnya / berikutnya (01–09)' },
+      { keys: ['1–9'], desc: 'Lompat langsung ke babak tertentu (01 Command s.d. 09 Finale)' },
       { keys: ['H'], desc: 'Sembunyikan / tampilkan HUD overlay (Clean Screen)' },
       { keys: ['M'], desc: 'Mute / Unmute audio voice-over' },
     ],

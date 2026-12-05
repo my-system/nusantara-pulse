@@ -59,6 +59,7 @@ export function AnalyticsLab() {
     <section
       aria-label="Analytics Lab"
       data-testid="analytics-lab"
+      data-showcase-id="explorer-analytics-scatter"
       className={`hud-panel safe-bottom fixed inset-x-0 z-30 flex max-h-[72dvh] flex-col rounded-t-2xl overscroll-contain md:rounded-xl ${
         isShowcaseMode
           ? 'bottom-[138px] md:bottom-[142px] md:left-4 md:max-h-[300px]'

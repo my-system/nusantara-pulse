@@ -23,6 +23,7 @@ export function BottleneckTreeCard({ report }: BottleneckTreeCardProps) {
   return (
     <div
       data-testid="bottleneck-tree-card"
+      data-showcase-id="dossier-bottleneck-tree"
       className="break-inside-avoid rounded-2xl border border-[#E5E4DF] bg-white p-5 shadow-[0_1px_2px_rgba(17,17,17,0.03)]"
     >
       {/* Card Header */}
