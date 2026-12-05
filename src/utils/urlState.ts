@@ -1,4 +1,5 @@
 import type { SpatialLevel, VizMode } from '../types/telemetry';
+import { INDICATORS } from '../data/indicators';
 import { clampTimelineYear } from './timelineHelpers';
 
 export interface ExplorerQueryState {
@@ -13,6 +14,7 @@ export interface ExplorerQueryState {
 
 const VALID_MODES = new Set<VizMode>(['choropleth', 'extrusion', 'bivariate', 'flow']);
 const VALID_LEVELS = new Set<SpatialLevel>(['province', 'regency']);
+const VALID_METRICS = new Set<string>(INDICATORS.map((i) => i.id));
 
 /**
  * Iframe-safe localStorage reader (returns fallback cleanly inside sandboxed iframes).
@@ -76,12 +78,12 @@ export function parseExplorerSearchParams(search: string): ExplorerQueryState {
   }
 
   const metric = params.get('metric')?.trim();
-  if (metric) {
+  if (metric && VALID_METRICS.has(metric)) {
     out.metric = metric;
   }
 
   const secondary = params.get('secondary')?.trim();
-  if (secondary) {
+  if (secondary && VALID_METRICS.has(secondary)) {
     out.secondary = secondary;
   }
 

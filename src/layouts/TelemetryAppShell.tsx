@@ -165,6 +165,12 @@ export function TelemetryAppShell() {
         };
       };
     };
+    const isRecordMode = new URLSearchParams(location.search).get('record') === '1';
+    if (!isRecordMode) {
+      delete win.__SHOWCASE_RECORD_API__;
+      return undefined;
+    }
+
     win.__SHOWCASE_RECORD_API__ = {
       preloadAll: () => preloadAllShowcaseAssets(),
       start: (cleanBroadcast = true) => {
@@ -189,7 +195,10 @@ export function TelemetryAppShell() {
         };
       },
     };
-  }, [navigate]);
+    return () => {
+      delete win.__SHOWCASE_RECORD_API__;
+    };
+  }, [navigate, location.search]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

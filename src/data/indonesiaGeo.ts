@@ -2,6 +2,7 @@ import type { RegionRecord, SpatialLevel } from '../types/telemetry';
 import { PROVINCES_DATA } from './provincesSeed';
 import { REGENCIES_DATA } from './regenciesSeed';
 import { bpsToKemendagriCode } from '../utils/kemendagriCodes';
+import { isSafeLocalGeoUrl } from '../utils/securityHeaders';
 
 export interface RegionFeatureProperties {
   bpsCode: string;
@@ -221,7 +222,7 @@ export async function loadIndonesiaGeo(
     const url =
       level === 'province' ? manifest?.provincesUrl : manifest?.regenciesUrl;
 
-    if (!url) {
+    if (!url || !isSafeLocalGeoUrl(url)) {
       const immediate = getImmediateGeo(level);
       loadedRemoteGeo[level] = immediate;
       geoCache[level] = immediate;

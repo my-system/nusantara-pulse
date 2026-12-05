@@ -1,0 +1,50 @@
+name: CI & Security Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Typecheck, Tests, Build & Secret Guard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies (frozen lockfile)
+        run: bun install --frozen-lockfile
+
+      - name: TypeScript check (lint)
+        run: bun run lint
+
+      - name: Unit & Security Tests
+        run: npx tsx --test src/engine/*.test.ts src/utils/*.test.ts
+
+      - name: Production Vite Build
+        run: bun run build
+
+      - name: Static Secret & Client Env Leak Guard
+        run: |
+          if grep -rnE --exclude-dir=node_modules --exclude-dir=dist '-----BEGIN .* PRIVATE KEY-----|ghp_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{35}|VITE_[A-Z0-9_]*(SECRET|API_KEY|TOKEN)' src/ public/; then
+            echo "Potential secret or unsafe VITE_* key reference detected in client code!"
+            exit 1
+          fi
+          echo "Static secret guard passed with 0 findings."

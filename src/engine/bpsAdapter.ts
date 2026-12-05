@@ -243,6 +243,9 @@ const NAME_ALIAS_OVERRIDES: Record<string, string> = {
   'maluku tenggara barat kepulauan tanimbar': 'kepulauan tanimbar',
 };
 
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const MAX_BPS_RESPONSE_BYTES = 10 * 1024 * 1024;
+
 export function stripHtmlTags(raw: string): string {
   return raw.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 }
@@ -437,7 +440,9 @@ export function parseBpsDataResponse(
         ? matcher.matchRegency(valStr, v.label)
         : null;
 
-    if (!targetCode) continue;
+    if (!targetCode || FORBIDDEN_KEYS.has(targetCode) || FORBIDDEN_KEYS.has(spec.metricId)) {
+      continue;
+    }
     const targetMap = isProvRow ? provinces : regencies;
 
     for (const th of raw.tahun) {
@@ -468,11 +473,19 @@ export function parseBpsDataResponse(
 
 function mergeOverlay(target: MetricYearOverlay, incoming: MetricYearOverlay): void {
   for (const [code, yearsMap] of Object.entries(incoming)) {
+    if (FORBIDDEN_KEYS.has(code) || !yearsMap || typeof yearsMap !== 'object') continue;
     if (!target[code]) target[code] = {};
     for (const [yearKey, metrics] of Object.entries(yearsMap)) {
+      if (FORBIDDEN_KEYS.has(yearKey) || !metrics || typeof metrics !== 'object') continue;
       const year = Number(yearKey);
+      if (!Number.isFinite(year)) continue;
       if (!target[code][year]) target[code][year] = {};
-      Object.assign(target[code][year], metrics);
+      for (const [metricKey, metricVal] of Object.entries(metrics)) {
+        if (FORBIDDEN_KEYS.has(metricKey) || typeof metricVal !== 'number' || !Number.isFinite(metricVal)) {
+          continue;
+        }
+        target[code][year][metricKey] = metricVal;
+      }
     }
   }
 }
@@ -507,8 +520,16 @@ export async function fetchLiveBpsSnapshot(
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 15000);
         try {
-          const res = await fetchImpl(url, { signal: controller.signal });
+          const res = await fetchImpl(url, {
+            signal: controller.signal,
+            redirect: 'error',
+            headers: { Accept: 'application/json' },
+          });
           if (!res.ok) continue;
+          const contentLen = Number(res.headers?.get?.('content-length') ?? 0);
+          if (Number.isFinite(contentLen) && contentLen > MAX_BPS_RESPONSE_BYTES) {
+            continue;
+          }
           const json = (await res.json()) as BpsRawDataResponse;
           const parsed = parseBpsDataResponse(json, spec, matcher);
           mergeOverlay(provinces, parsed.provinces);

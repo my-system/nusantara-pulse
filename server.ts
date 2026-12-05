@@ -7,6 +7,11 @@ import {
   type BpsTelemetrySnapshot,
   type KnownRegionRef,
 } from './src/engine/bpsAdapter.ts';
+import {
+  buildSecurityHeaders,
+  createSlidingWindowRateLimiter,
+  isValidBpsApiKey,
+} from './src/utils/securityHeaders.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -60,9 +65,18 @@ let inflightSync: Promise<BpsTelemetrySnapshot> | null = null;
 
 function getBpsApiKey(): string | null {
   const raw = process.env.BPS_API_KEY?.trim();
-  if (!raw || raw === 'MY_BPS_API_KEY') return null;
-  return raw;
+  return isValidBpsApiKey(raw) ? raw! : null;
 }
+
+const apiRateLimiter = createSlidingWindowRateLimiter({
+  windowMs: 60 * 1000,
+  maxRequests: 60,
+});
+
+const refreshRateLimiter = createSlidingWindowRateLimiter({
+  windowMs: 60 * 1000,
+  maxRequests: 5,
+});
 
 async function resolveBpsTelemetry(forceRefresh: boolean): Promise<{
   snapshot: BpsTelemetrySnapshot;
@@ -128,6 +142,58 @@ async function resolveBpsTelemetry(forceRefresh: boolean): Promise<{
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+
+  // Global security headers (CSP & X-Frame-Options active in production, HSTS on HTTPS)
+  app.use((req, res, next) => {
+    const forwardedProto = String(req.headers['x-forwarded-proto'] ?? '')
+      .split(',')[0]
+      .trim()
+      .toLowerCase();
+    const isHttps = req.secure || forwardedProto === 'https';
+    const headers = buildSecurityHeaders({ isProd: IS_PROD, isHttps });
+    for (const [key, value] of Object.entries(headers)) {
+      res.setHeader(key, value);
+    }
+    next();
+  });
+
+  // Harden read-only /api routes: GET/HEAD only, no-store, same-origin CORP & sliding-window rate limits
+  app.use('/api', (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.setHeader('Allow', 'GET, HEAD');
+      res.status(405).json({ ok: false, error: 'Method not allowed' });
+      return;
+    }
+
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    const generalCheck = apiRateLimiter.check(clientIp);
+    if (!generalCheck.allowed) {
+      res.setHeader('Retry-After', String(generalCheck.retryAfterSec));
+      res.setHeader('X-RateLimit-Remaining', '0');
+      res.status(429).json({ ok: false, error: 'Too many requests' });
+      return;
+    }
+
+    let remaining = generalCheck.remaining;
+    const isRefreshReq = req.query.refresh === '1' || req.query.refresh === 'true';
+    if (isRefreshReq) {
+      const refreshCheck = refreshRateLimiter.check(`refresh:${clientIp}`);
+      if (!refreshCheck.allowed) {
+        res.setHeader('Retry-After', String(refreshCheck.retryAfterSec));
+        res.setHeader('X-RateLimit-Remaining', '0');
+        res.status(429).json({ ok: false, error: 'Too many requests' });
+        return;
+      }
+      remaining = Math.min(remaining, refreshCheck.remaining);
+    }
+
+    res.setHeader('X-RateLimit-Remaining', String(remaining));
+    next();
+  });
 
   // Read-only BPS WebAPI status endpoint (never exposes BPS_API_KEY)
   app.get('/api/bps/status', (_req, res) => {
@@ -169,6 +235,21 @@ async function startServer() {
     }
   });
 
+  // Serve RFC 9116 security.txt explicitly while keeping dotfiles ignored in static middleware
+  app.get('/.well-known/security.txt', (_req, res) => {
+    const secPath = path.resolve(
+      __dirname,
+      IS_PROD ? 'dist/.well-known/security.txt' : 'public/.well-known/security.txt',
+    );
+    if (!fs.existsSync(secPath)) {
+      res.status(404).type('text/plain; charset=utf-8').send('Not found');
+      return;
+    }
+    res
+      .type('text/plain; charset=utf-8')
+      .sendFile(secPath, { dotfiles: 'allow' });
+  });
+
   if (!IS_PROD) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -178,11 +259,24 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir, { index: false }));
+    app.use(express.static(distDir, { index: false, dotfiles: 'ignore' }));
     app.get('/{*splat}', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }
+
+  // Safe final error handler that never leaks stack traces or internal paths
+  app.use(
+    (
+      _err: unknown,
+      _req: express.Request,
+      res: express.Response,
+      _next: express.NextFunction,
+    ) => {
+      if (res.headersSent) return;
+      res.status(500).json({ ok: false, error: 'Internal server error' });
+    },
+  );
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Nusantara Pulse 3D server listening on http://0.0.0.0:${PORT}`);

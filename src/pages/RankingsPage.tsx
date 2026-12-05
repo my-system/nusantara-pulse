@@ -35,6 +35,7 @@ import type {
   SpatialLevel,
 } from '../types/telemetry';
 import { buildCompareUrl } from '../utils/urlState';
+import { escapeCsvCell, triggerCsvDownload } from '../utils/bpsCsvExport';
 import { prefersReducedMotion, useShowcaseAction } from '../utils/showcaseBridge';
 
 type SortField =
@@ -369,14 +370,14 @@ export function RankingsPage() {
       'Arketipe_Masalah',
     ];
     const csvLines = [
-      header.join(','),
+      header.map(escapeCsvCell).join(','),
       ...filteredRows.map((r) =>
         [
           r.rank,
-          `"${r.record.bpsCode}"`,
-          `"${r.record.name.replace(/"/g, '""')}"`,
-          `"${r.record.provinceName.replace(/"/g, '""')}"`,
-          `"${r.record.islandGroup}"`,
+          r.record.bpsCode,
+          r.record.name,
+          r.record.provinceName,
+          r.record.islandGroup,
           year,
           r.pdrb.toFixed(2),
           r.ipm.toFixed(2),
@@ -385,20 +386,14 @@ export function RankingsPage() {
           r.nonMigas.toFixed(2),
           r.quadrant,
           r.outlier,
-          `"${r.archetypeLabel.replace(/"/g, '""')}"`,
-        ].join(','),
+          r.archetypeLabel,
+        ]
+          .map(escapeCsvCell)
+          .join(','),
       ),
     ];
 
-    const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `nusantara-pulse-${level}-${year}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    triggerCsvDownload(`\uFEFF${csvLines.join('\r\n')}`, `nusantara-pulse-${level}-${year}.csv`);
   };
 
   const SortIcon = ({ field }: { field: SortField }) => {

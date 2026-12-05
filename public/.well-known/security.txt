@@ -1,0 +1,3 @@
+Contact: https://github.com/my-system/nusantara-pulse/security/advisories/new
+Expires: 2027-12-06T00:00:00.000Z
+Preferred-Languages: id, en
