@@ -36,6 +36,16 @@ import {
   type VectorProvinceTooltipMeta,
 } from '../components/map/VectorIndonesiaMap';
 import type { IslandGroup } from '../types/telemetry';
+import { useBpsSyncStore } from '../data/bpsSyncStore';
+import {
+  buildRegionBpsCsv,
+  buildRegionCsvFilename,
+  buildRegistrySnapshotCsv,
+  triggerCsvDownload,
+} from '../utils/bpsCsvExport';
+import { NationalProblemRadar } from '../features/overview/NationalProblemRadar';
+import { InteractiveSuiteBanner } from '../features/overview/InteractiveSuiteBanner';
+import { RegionalTemporalTrendsChart } from '../features/overview/RegionalTemporalTrendsChart';
 
 type QuadrantType = 'HH' | 'HL' | 'LH' | 'LL';
 type ActiveMetricId = 'pdrb_per_kapita' | 'ipm' | 'kemiskinan';
@@ -212,9 +222,22 @@ export function OverviewPage() {
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [page, setPage] = useState(1);
   const [checkedCodes, setCheckedCodes] = useState<string[]>([]);
+  const [selectedTrendCode, setSelectedTrendCode] = useState<string | null>('3100');
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [brushStart, setBrushStart] = useState(0);
   const [brushEnd, setBrushEnd] = useState(AVAILABLE_YEARS.length - 1);
+
+  const handleSelectTrendRegion = (code: string, scrollIntoView = false) => {
+    setSelectedTrendCode(code);
+    if (scrollIntoView) {
+      window.setTimeout(() => {
+        document.getElementById('regional-temporal-trends')?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start',
+        });
+      }, 40);
+    }
+  };
 
   const year = BASELINE_HISTORICAL_YEAR;
   const accentHex = okabeIto ? '#0072B2' : '#B8652B';
@@ -254,6 +277,7 @@ export function OverviewPage() {
     setSortKey('pdrb');
     setSortDir('desc');
     setCheckedCodes([]);
+    setSelectedTrendCode('3100');
     setPage(1);
   };
 
@@ -486,34 +510,55 @@ export function OverviewPage() {
   };
 
   const toggleCheck = (code: string) => {
-    setCheckedCodes((prev) =>
-      prev.includes(code) ? prev.filter((c) => c !== code) : prev.length < 6 ? [...prev, code] : prev,
-    );
+    setCheckedCodes((prev) => {
+      const exists = prev.includes(code);
+      if (exists) {
+        return prev.filter((c) => c !== code);
+      }
+      setSelectedTrendCode(code);
+      return prev.length < 6 ? [...prev, code] : prev;
+    });
   };
 
+  const bpsSource = useBpsSyncStore((s) => s.source);
+  const bpsCached = useBpsSyncStore((s) => s.cached);
+  const bpsFetchedAt = useBpsSyncStore((s) => s.fetchedAt);
+
+  const selectedRegionRecords = useMemo(() => {
+    if (checkedCodes.length === 0) return [];
+    const codeSet = new Set(checkedCodes);
+    return REGENCIES_DATA.filter((r) => codeSet.has(r.bpsCode));
+  }, [checkedCodes]);
+
   const handleExportCsv = () => {
-    const header = ['BPS_Code', 'Wilayah', 'Provinsi', 'Kepulauan', 'PDRB_Per_Kapita_Jt', 'IPM', 'Kemiskinan_Pct', 'Kuadran'];
-    const lines = registryRows.map((r) =>
-      [
-        r.record.bpsCode,
-        `"${r.record.name.replace(/"/g, '""')}"`,
-        `"${r.record.provinceName.replace(/"/g, '""')}"`,
-        r.record.islandGroup,
-        r.pdrb.toFixed(2),
-        r.ipm.toFixed(2),
-        r.kemiskinan.toFixed(2),
-        QUADRANT_META[r.quadrant].label,
-      ].join(','),
+    const syncMeta = {
+      source: bpsSource,
+      cached: bpsCached,
+      fetchedAt: bpsFetchedAt,
+    };
+
+    if (selectedRegionRecords.length === 1) {
+      const target = selectedRegionRecords[0];
+      const csv = buildRegionBpsCsv(target, syncMeta);
+      triggerCsvDownload(csv, buildRegionCsvFilename(target));
+      return;
+    }
+
+    if (selectedRegionRecords.length > 1) {
+      const csv = buildRegionBpsCsv(selectedRegionRecords, syncMeta);
+      triggerCsvDownload(
+        csv,
+        `bps-dataset-${selectedRegionRecords.length}-wilayah-2022-2030.csv`,
+      );
+      return;
+    }
+
+    const csv = buildRegistrySnapshotCsv(
+      registryRows.map((r) => r.record),
+      year,
+      syncMeta,
     );
-    const blob = new Blob([[header.join(','), ...lines].join('\n')], {
-      type: 'text/csv;charset=utf-8;',
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `nusantara-pulse-telemetry-${year}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    triggerCsvDownload(csv, `bps-dataset-nusantara-${year}.csv`);
   };
 
   const renderSortIcon = (key: SortKey) => {
@@ -1054,8 +1099,8 @@ export function OverviewPage() {
                   highlightedCodes={atlasData.highlightedCodes}
                   beacons={HERO_BEACONS}
                   showCorridors={true}
-                  onProvinceClick={(provCode) => navigate(`/region/${provCode}`)}
-                  onBeaconClick={(code) => navigate(`/region/${code}`)}
+                  onProvinceClick={(provCode) => handleSelectTrendRegion(provCode, true)}
+                  onBeaconClick={(code) => handleSelectTrendRegion(code, true)}
                   className="aspect-[920/360] w-full"
                 />
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E4DF] bg-white px-3.5 py-2 font-mono text-[10px] text-[#52525B] tabular-nums">
@@ -1152,6 +1197,19 @@ export function OverviewPage() {
           </div>
         </section>
 
+        {/* ROW 2.25: ECHARTS TEMPORAL TRENDS FOR SELECTED PROVINCE OR REGION (PDRB & HDI) */}
+        <RegionalTemporalTrendsChart
+          selectedCode={selectedTrendCode}
+          onSelectCode={setSelectedTrendCode}
+          okabeIto={okabeIto}
+        />
+
+        {/* ROW 2.5: PETA MASALAH NASIONAL (v2.5 STRUCTURAL ARCHETYPE RADAR) */}
+        <NationalProblemRadar year={year} />
+
+        {/* ROW 2.75: STUDIO INTERAKTIF ENTRY BANNER (v3.0 PUBLIC ENGAGEMENT SUITE) */}
+        <InteractiveSuiteBanner />
+
         {/* ROW 3: REGISTRI TELEMETRI WILAYAH (Monolith Transaction Registry) */}
         <section
           aria-label="Registri Telemetri Wilayah"
@@ -1212,11 +1270,33 @@ export function OverviewPage() {
 
               <button
                 type="button"
+                data-testid="dashboard-download-csv-btn"
                 onClick={handleExportCsv}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#E5E4DF] bg-white px-3 text-xs font-medium text-[#111111] transition-colors hover:border-[#111111]"
+                title={
+                  selectedRegionRecords.length === 1
+                    ? `Unduh dataset BPS 2022–2030 untuk ${selectedRegionRecords[0].name}`
+                    : selectedRegionRecords.length > 1
+                      ? `Unduh dataset BPS 2022–2030 untuk ${selectedRegionRecords.length} wilayah terpilih`
+                      : `Unduh dataset BPS (${registryRows.length} wilayah)`
+                }
+                className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors ${
+                  selectedRegionRecords.length > 0
+                    ? 'border-[#111111] bg-[#111111] text-white hover:bg-[#27272A]'
+                    : 'border-[#E5E4DF] bg-white text-[#111111] hover:border-[#111111]'
+                }`}
               >
-                <Download className="h-3.5 w-3.5 text-[#52525B]" />
-                <span>Export CSV ({registryRows.length})</span>
+                <Download
+                  className={`h-3.5 w-3.5 ${
+                    selectedRegionRecords.length > 0 ? 'text-white' : 'text-[#52525B]'
+                  }`}
+                />
+                <span>
+                  {selectedRegionRecords.length === 1
+                    ? `Download CSV (${selectedRegionRecords[0].name})`
+                    : selectedRegionRecords.length > 1
+                      ? `Download CSV (${selectedRegionRecords.length} Dipilih)`
+                      : `Download CSV (${registryRows.length})`}
+                </span>
               </button>
             </div>
           </div>
@@ -1339,12 +1419,26 @@ export function OverviewPage() {
                           BPS-{row.record.bpsCode}
                         </td>
                         <td className="px-2 py-2.5 font-medium text-[#111111]">
-                          <Link
-                            to={`/region/${row.record.bpsCode}`}
-                            className="hover:underline"
-                          >
-                            {row.record.name}
-                          </Link>
+                          <div className="flex items-center justify-between gap-2">
+                            <Link
+                              to={`/region/${row.record.bpsCode}`}
+                              className="hover:underline"
+                            >
+                              {row.record.name}
+                            </Link>
+                            <button
+                              type="button"
+                              onClick={() => handleSelectTrendRegion(row.record.bpsCode, true)}
+                              aria-label={`Lihat tren PDRB dan HDI ${row.record.name}`}
+                              className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[10px] transition-colors ${
+                                selectedTrendCode === row.record.bpsCode
+                                  ? 'border-[#111111] bg-[#111111] text-white'
+                                  : 'border-[#E5E4DF] bg-[#FAF9F6] text-[#52525B] hover:border-[#111111] hover:text-[#111111]'
+                              }`}
+                            >
+                              Tren
+                            </button>
+                          </div>
                         </td>
                         <td className="px-2 py-2.5 text-[#52525B]">{row.record.islandGroup}</td>
                         <td className="px-2 py-2.5 text-[#71717A]">{row.record.provinceName}</td>

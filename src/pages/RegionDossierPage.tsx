@@ -4,8 +4,10 @@ import {
   Anchor,
   ArrowLeft,
   ArrowUpRight,
+  Camera,
   Check,
   Copy,
+  Download,
   GitCompareArrows,
   Globe2,
   MapPin,
@@ -23,9 +25,21 @@ import {
   isProjectedYear,
 } from '../data/indicators';
 import { REGENCIES_DATA } from '../data/regenciesSeed';
+import { getRecordsByLevel } from '../data/indonesiaGeo';
 import { buildRegionalDossier } from '../engine/peerMatcher';
+import { diagnoseRegion } from '../engine/diagnosticEngine';
 import { useEChartsInstance } from '../hooks/useEChartsInstance';
 import { VectorIndonesiaMap } from '../components/map/VectorIndonesiaMap';
+import { useBpsSyncStore } from '../data/bpsSyncStore';
+import {
+  buildRegionBpsCsv,
+  buildRegionCsvFilename,
+  triggerCsvDownload,
+} from '../utils/bpsCsvExport';
+import { BottleneckTreeCard } from '../features/diagnostics/BottleneckTreeCard';
+import { DualTrackPlaybook } from '../features/diagnostics/DualTrackPlaybook';
+import { PeerSuccessBridge } from '../features/diagnostics/PeerSuccessBridge';
+import { ExportStudioModal } from '../components/ui/ExportStudioModal';
 
 const SCORECARD_DIMENSIONS = [
   {
@@ -57,6 +71,8 @@ export function RegionDossierPage() {
   const [year, setYear] = useState<number>(BASELINE_HISTORICAL_YEAR);
   const [chartMetricId, setChartMetricId] = useState<string>('ipm');
   const [copied, setCopied] = useState(false);
+  const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [exportDataUrl, setExportDataUrl] = useState('');
 
   const chartRef = useRef<HTMLDivElement | null>(null);
   const chartInstanceRef = useEChartsInstance(chartRef);
@@ -65,6 +81,25 @@ export function RegionDossierPage() {
     () => (code ? buildRegionalDossier(code, year) : null),
     [code, year],
   );
+
+  const levelRecords = useMemo(
+    () => (dossier ? getRecordsByLevel(dossier.record.level) : []),
+    [dossier],
+  );
+
+  const diagnosticReport = useMemo(
+    () => (dossier ? diagnoseRegion(dossier.record, levelRecords, year) : null),
+    [dossier, levelRecords, year],
+  );
+
+  useEffect(() => {
+    if (window.location.hash === '#diagnostic-playbook') {
+      const el = document.getElementById('diagnostic-playbook');
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+  }, [code]);
 
   useEffect(() => {
     const chart = chartInstanceRef.current;
@@ -236,7 +271,7 @@ export function RegionDossierPage() {
       data-testid="region-dossier-page"
       className="bg-carto-grid min-h-[100dvh] w-full"
     >
-      <div className="mx-auto max-w-[1320px] space-y-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <div className="mx-auto max-w-[1320px] space-y-6 px-4 pb-24 pt-6 sm:px-6 md:pb-8 lg:px-8 lg:py-8">
         {/* Top Breadcrumb + Year Selector */}
         <div className="no-print flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-xs text-slate-400">
@@ -332,12 +367,37 @@ export function RegionDossierPage() {
                 <span>Simulasikan Kebijakan</span>
               </Link>
               <Link
+                to={`/play?tab=rapor&code=${record.bpsCode}`}
+                data-testid="dossier-story-card-btn"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#B8652B]/45 bg-[#FAF5F0] px-3.5 text-xs font-semibold text-[#9A4E1C] transition-colors hover:border-[#B8652B]"
+              >
+                <Sparkles className="h-4 w-4 text-[#B8652B]" />
+                <span>Buat Kartu Story 9:16</span>
+              </Link>
+              <Link
                 to={`/compare?codes=${comparePeerCodes}`}
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3.5 text-xs font-medium text-slate-200 transition-colors hover:border-cyan-500/50 hover:text-cyan-200"
               >
                 <GitCompareArrows className="h-4 w-4 text-cyan-400" />
                 <span>Bandingkan dgn Peers</span>
               </Link>
+              <button
+                type="button"
+                data-testid="dossier-download-csv-btn"
+                onClick={() => {
+                  const sync = useBpsSyncStore.getState();
+                  const csv = buildRegionBpsCsv(record, {
+                    source: sync.source,
+                    cached: sync.cached,
+                    fetchedAt: sync.fetchedAt,
+                  });
+                  triggerCsvDownload(csv, buildRegionCsvFilename(record));
+                }}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3.5 text-xs font-medium text-slate-200 transition-colors hover:border-cyan-500/50 hover:text-cyan-200"
+              >
+                <Download className="h-4 w-4 text-cyan-400" />
+                <span>Download CSV</span>
+              </button>
               <button
                 type="button"
                 onClick={() => window.print()}
@@ -394,6 +454,46 @@ export function RegionDossierPage() {
           </div>
           <p className="text-sm leading-relaxed text-slate-200">{primaryInsight}</p>
         </section>
+
+        {/* RADAR MASALAH & PLAYBOOK PELUANG DAERAH (v2.5 PRESCRIPTIVE DIAGNOSTICS) */}
+        {diagnosticReport && (
+          <section
+            id="diagnostic-playbook"
+            aria-label="Radar Masalah & Playbook Peluang Daerah"
+            className="scroll-mt-6 space-y-4"
+          >
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <h2 className="font-display text-lg font-bold tracking-tight text-[#111111]">
+                  Radar Masalah &amp; Playbook Peluang Daerah
+                </h2>
+                <p className="text-xs text-[#52525B]">
+                  Identifikasi akar hambatan pembangunan, modal lokal, rekomendasi dua jalur, dan
+                  benchmark daerah kembaran
+                </p>
+              </div>
+              <span className="rounded-md border border-[#E5E4DF] bg-white px-2.5 py-1 font-mono text-[10px] font-semibold text-[#52525B]">
+                HRV Diagnostics · {year}
+              </span>
+            </div>
+
+            <BottleneckTreeCard report={diagnosticReport} />
+            <DualTrackPlaybook report={diagnosticReport} />
+            <PeerSuccessBridge
+              record={record}
+              levelRecords={levelRecords}
+              report={diagnosticReport}
+              year={year}
+            />
+
+            <p className="rounded-xl border border-[#E5E4DF] bg-[#FAF9F6] px-4 py-2.5 text-[11px] leading-relaxed text-[#52525B]">
+              <strong className="font-mono text-[10px] uppercase tracking-wider text-[#111111]">
+                Metodologi Diagnosa:{' '}
+              </strong>
+              {diagnosticReport.methodologyDisclaimer}
+            </p>
+          </section>
+        )}
 
         {/* 4-DIMENSION SCORECARD GRID */}
         <section aria-label="Kartu Skor 4 Dimensi">
@@ -494,7 +594,7 @@ export function RegionDossierPage() {
                 Perbandingan tren wilayah terhadap Median Nasional dan Rata-rata Provinsi
               </p>
             </div>
-            <div className="no-print flex flex-wrap gap-1.5">
+            <div className="no-print flex flex-wrap items-center gap-1.5">
               {INDICATORS.map((ind) => (
                 <button
                   key={ind.id}
@@ -509,6 +609,25 @@ export function RegionDossierPage() {
                   {ind.shortLabel}
                 </button>
               ))}
+              <button
+                type="button"
+                data-testid="dossier-export-chart-hd-btn"
+                onClick={() => {
+                  const chart = chartInstanceRef.current;
+                  if (!chart) return;
+                  const dataUrl = chart.getDataURL({
+                    type: 'png',
+                    pixelRatio: 2,
+                    backgroundColor: '#FFFFFF',
+                  });
+                  setExportDataUrl(dataUrl);
+                  setExportModalOpen(true);
+                }}
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#111111] bg-[#111111] px-3 font-mono text-[11px] font-semibold text-white transition-colors hover:bg-[#27272A]"
+              >
+                <Camera className="h-3.5 w-3.5 text-[#E39A67]" />
+                <span>Export Grafik Tren HD</span>
+              </button>
             </div>
           </div>
 
@@ -619,6 +738,18 @@ export function RegionDossierPage() {
           </div>
         </section>
       </div>
+
+      <ExportStudioModal
+        open={exportModalOpen}
+        onClose={() => setExportModalOpen(false)}
+        sourceDataUrl={exportDataUrl}
+        title={`Lintasan ${getIndicator(chartMetricId).label} — ${record.name}`}
+        subtitle={`Tren historis 2022–2025 & proyeksi 2026–2030 dibandingkan Median Nasional dan Rata-rata ${record.provinceName}`}
+        year={year}
+        sourceLabel={getIndicator(chartMetricId).source}
+        filenamePrefix={`tren-${record.name}-${chartMetricId}`}
+        contentBg="#FFFFFF"
+      />
     </div>
   );
 }

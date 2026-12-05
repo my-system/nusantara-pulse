@@ -14,6 +14,7 @@ import {
   PanelLeftOpen,
   Search,
   SlidersHorizontal,
+  Sparkles,
   TableProperties,
   X,
 } from 'lucide-react';
@@ -35,6 +36,7 @@ const PRIMARY_NAV: NavItem[] = [
   { to: '/', label: 'Command Portal', shortLabel: 'Beranda', icon: Home, end: true },
   { to: '/explorer', label: '3D Explorer', shortLabel: 'Peta 3D', icon: Globe2 },
   { to: '/rankings', label: 'Telemetry Matrix', shortLabel: 'Peringkat', icon: TableProperties },
+  { to: '/play', label: 'Interactive', shortLabel: 'Interactive', icon: Sparkles },
   { to: '/stories', label: 'Data Stories', shortLabel: 'Cerita', icon: BookOpen },
   { to: '/simulator', label: 'Policy Simulator', shortLabel: 'Simulasi', icon: SlidersHorizontal },
   { to: '/compare', label: 'Benchmarking', shortLabel: 'Banding', icon: GitCompareArrows },

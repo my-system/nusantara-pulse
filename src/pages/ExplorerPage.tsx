@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useRef } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { MapCanvas3D } from '../components/map/MapCanvas3D';
 import { InteractiveMapLegend } from '../components/map/InteractiveMapLegend';
@@ -6,6 +6,9 @@ import { TopTelemetryBar } from '../components/hud/TopTelemetryBar';
 import { ControlDock } from '../components/hud/ControlDock';
 import { useTelemetryStore } from '../store/useTelemetryStore';
 import { parseExplorerSearchParams } from '../utils/urlState';
+import { getIndicator } from '../data/indicators';
+import { renderFallbackMapDataUrl } from '../utils/studioExport';
+import { ExportStudioModal } from '../components/ui/ExportStudioModal';
 
 // Lazy-load secondary heavy modules (ECharts Analytics Lab, Showcase Director, Story Tour, Drawer, Modal)
 // so initial viewport paint skips parsing the 1.3 MB ECharts chunk until opened.
@@ -38,11 +41,18 @@ const MethodologyModal = lazy(() =>
 export function ExplorerPage() {
   const [searchParams] = useSearchParams();
   const appliedQueryRef = useRef<string | null>(null);
+  const mapCaptureRef = useRef<(() => string) | null>(null);
+
+  const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [exportDataUrl, setExportDataUrl] = useState('');
 
   const selectedRegionCode = useTelemetryStore((s) => s.selectedRegionCode);
   const isStoryMode = useTelemetryStore((s) => s.isStoryMode);
   const isShowcaseMode = useTelemetryStore((s) => s.isShowcaseMode);
   const isMethodologyOpen = useTelemetryStore((s) => s.isMethodologyOpen);
+  const spatialLevel = useTelemetryStore((s) => s.spatialLevel);
+  const activeYear = useTelemetryStore((s) => s.activeYear);
+  const primaryMetricId = useTelemetryStore((s) => s.primaryMetricId);
 
   const setSpatialLevel = useTelemetryStore((s) => s.setSpatialLevel);
   const setVizMode = useTelemetryStore((s) => s.setVizMode);
@@ -51,6 +61,25 @@ export function ExplorerPage() {
   const setSecondaryMetricId = useTelemetryStore((s) => s.setSecondaryMetricId);
   const selectRegion = useTelemetryStore((s) => s.selectRegion);
   const startShowcaseMode = useTelemetryStore((s) => s.startShowcaseMode);
+
+  const handleRegisterCapture = useCallback((fn: () => string) => {
+    mapCaptureRef.current = fn;
+  }, []);
+
+  const handleExportMap = useCallback(() => {
+    const state = useTelemetryStore.getState();
+    const captured =
+      mapCaptureRef.current?.() ||
+      renderFallbackMapDataUrl({
+        spatialLevel: state.spatialLevel,
+        metricId: state.primaryMetricId,
+        year: state.activeYear,
+        colorScaleMode: state.colorScaleMode,
+        selectedRegionCode: state.selectedRegionCode,
+      });
+    setExportDataUrl(captured);
+    setExportModalOpen(true);
+  }, []);
 
   // Hydrate Zustand telemetry store cleanly from URL query params (?focus, ?mode, ?year, ?metric, ?secondary, ?level, ?showcase=1)
   const rawQuery = searchParams.toString();
@@ -81,16 +110,18 @@ export function ExplorerPage() {
     startShowcaseMode,
   ]);
 
+  const activeIndicator = getIndicator(primaryMetricId);
+
   return (
     <main
       data-testid="explorer-page"
       className="editorial-workspace relative h-[100dvh] w-full overflow-hidden bg-[#F2EFE9]"
     >
       {/* Full-viewport 3D Geospatial Canvas (WebGL2 mounted EXCLUSIVELY on /explorer) */}
-      <MapCanvas3D />
+      <MapCanvas3D onRegisterCapture={handleRegisterCapture} />
 
       {/* Always-ready Primary HUD */}
-      <TopTelemetryBar />
+      <TopTelemetryBar onExportMap={handleExportMap} />
       <ControlDock />
       <InteractiveMapLegend />
 
@@ -102,6 +133,18 @@ export function ExplorerPage() {
         {isShowcaseMode && <ShowcaseDirector />}
         {isMethodologyOpen && <MethodologyModal />}
       </Suspense>
+
+      <ExportStudioModal
+        open={exportModalOpen}
+        onClose={() => setExportModalOpen(false)}
+        sourceDataUrl={exportDataUrl}
+        title={`Peta Spasial ${activeIndicator.label} (${activeYear})`}
+        subtitle={`Visualisasi ${spatialLevel === 'province' ? '38 Provinsi' : '514 Kabupaten/Kota'} Indonesia · Nusantara Pulse 3D`}
+        year={activeYear}
+        sourceLabel={activeIndicator.source}
+        filenamePrefix={`peta-${primaryMetricId}`}
+        contentBg="#F2EFE9"
+      />
     </main>
   );
 }

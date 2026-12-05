@@ -84,8 +84,20 @@ export const useBpsSyncStore = create<BpsSyncState>((set, get) => ({
       const res = await fetch(endpoint, {
         headers: { Accept: 'application/json' },
       });
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`);
+      const contentType = res.headers.get('content-type') ?? '';
+      if (!res.ok || !contentType.includes('application/json')) {
+        // Static-first Vercel hosting without server.ts proxy: stay cleanly on official BPS snapshot
+        set({
+          source: 'official-snapshot',
+          cached: true,
+          hasServerKey: false,
+          syncing: false,
+          phase: 'ready',
+          progressPct: 100,
+          lastError: null,
+          note: 'Mode Static Edge aktif — seluruh data menggunakan Snapshot Resmi BPS 2022–2025 lokal.',
+        });
+        return;
       }
 
       set({ phase: 'fetching', progressPct: 74 });
@@ -121,13 +133,13 @@ export const useBpsSyncStore = create<BpsSyncState>((set, get) => ({
       }));
     } catch {
       set({
+        source: 'official-snapshot',
         syncing: false,
-        phase: 'error',
+        phase: 'ready',
         progressPct: 100,
         cached: true,
-        lastError: forceRefresh
-          ? 'Server proxy BPS belum merespons. Menggunakan snapshot resmi BPS 2022–2025.'
-          : null,
+        lastError: null,
+        note: 'Snapshot Resmi BPS · Static Edge (38 provinsi & 514 kab/kota aktif secara lokal).',
       });
     } finally {
       clearTimeout(fetchTimer);

@@ -9,7 +9,9 @@ import {
   Layers,
   RotateCcw,
   SlidersHorizontal,
+  Sparkles,
   TrendingUp,
+  X,
 } from 'lucide-react';
 import { BASELINE_HISTORICAL_YEAR } from '../data/indicators';
 import { REGENCIES_DATA } from '../data/regenciesSeed';
@@ -77,6 +79,35 @@ function isSameLevers(a: PolicyLevers, b: PolicyLevers): boolean {
     a.nonMigasPct === b.nonMigasPct &&
     a.disasterRiskPct === b.disasterRiskPct
   );
+}
+
+function clampInt(raw: string | null, min: number, max: number, fallback: number): number {
+  if (raw === null || raw.trim() === '') return fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(n)));
+}
+
+function parsePresetFromParams(params: URLSearchParams): {
+  levers: PolicyLevers;
+  playbookTitle: string | null;
+} | null {
+  const hasAny =
+    params.has('conn') ||
+    params.has('net') ||
+    params.has('nonmigas') ||
+    params.has('disaster') ||
+    params.has('playbook');
+  if (!hasAny) return null;
+  return {
+    levers: {
+      connectivityPct: clampInt(params.get('conn'), 0, 40, 0),
+      infrastructurePct: clampInt(params.get('net'), 0, 35, 0),
+      nonMigasPct: clampInt(params.get('nonmigas'), 0, 30, 0),
+      disasterRiskPct: clampInt(params.get('disaster'), -30, 0, 0),
+    },
+    playbookTitle: params.get('playbook')?.trim() || null,
+  };
 }
 
 interface MonolithSliderProps {
@@ -180,7 +211,23 @@ function MonolithSlider({
 export function SimulatorPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const targetCode = searchParams.get('target') || '9524';
-  const [levers, setLevers] = useState<PolicyLevers>({ ...MODERATE_PRESET });
+  const urlPreset = useMemo(() => parsePresetFromParams(searchParams), [searchParams]);
+
+  const [levers, setLevers] = useState<PolicyLevers>(() =>
+    urlPreset ? { ...urlPreset.levers } : { ...MODERATE_PRESET },
+  );
+  const [bannerDismissed, setBannerDismissed] = useState(false);
+
+  const presetSignature = `${targetCode}|${searchParams.get('conn') ?? ''}|${searchParams.get('net') ?? ''}|${searchParams.get('nonmigas') ?? ''}|${searchParams.get('disaster') ?? ''}|${searchParams.get('playbook') ?? ''}`;
+
+  useEffect(() => {
+    if (urlPreset) {
+      setLevers({ ...urlPreset.levers });
+      setBannerDismissed(false);
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [presetSignature]);
 
   const chartRef = useRef<HTMLDivElement | null>(null);
   const chartInstanceRef = useEChartsInstance(chartRef);
@@ -533,6 +580,37 @@ export function SimulatorPage() {
             </Link>
           </div>
         </header>
+
+        {/* Playbook Preset Notification Banner */}
+        {urlPreset && !bannerDismissed && (
+          <div
+            role="status"
+            data-testid="playbook-preset-banner"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-3 text-xs text-[#065F46]"
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#047857] text-white">
+                <Sparkles className="h-3.5 w-3.5" />
+              </span>
+              <div className="min-w-0">
+                <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#047857]">
+                  Skenario Dimuat dari Playbook {target.name}
+                </span>
+                <div className="font-semibold text-[#111111]">
+                  {urlPreset.playbookTitle ?? 'Preset Rekomendasi Aksi Daerah'}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setBannerDismissed(true)}
+              aria-label="Tutup notifikasi skenario playbook"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#A7F3D0] bg-white text-[#047857] transition-colors hover:bg-[#D1FAE5]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
 
         {/* Region Target Selector Bar */}
         <section

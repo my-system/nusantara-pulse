@@ -8,6 +8,7 @@ import {
 import {
   GridComponent,
   LegendComponent,
+  MarkAreaComponent,
   MarkLineComponent,
   RadarComponent,
   TooltipComponent,
@@ -22,6 +23,7 @@ echarts.use([
   GridComponent,
   TooltipComponent,
   MarkLineComponent,
+  MarkAreaComponent,
   RadarComponent,
   LegendComponent,
   CanvasRenderer,

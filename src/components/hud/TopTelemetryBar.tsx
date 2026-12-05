@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
+  Camera,
   Compass,
   Film,
   Play,
@@ -17,7 +18,11 @@ import { PROVINCES_DATA } from '../../data/provincesSeed';
 import { REGENCIES_DATA } from '../../data/regenciesSeed';
 import type { RegionRecord } from '../../types/telemetry';
 
-export function TopTelemetryBar() {
+interface TopTelemetryBarProps {
+  onExportMap?: () => void;
+}
+
+export function TopTelemetryBar({ onExportMap }: TopTelemetryBarProps = {}) {
   const spatialLevel = useTelemetryStore((s) => s.spatialLevel);
   const activeYear = useTelemetryStore((s) => s.activeYear);
   const timelineHorizon = useTelemetryStore((s) => s.timelineHorizon);
@@ -338,6 +343,21 @@ export function TopTelemetryBar() {
             >
               <Film className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
               <span className="hidden sm:inline">Showcase</span>
+            </button>
+          )}
+
+          {/* Export Peta HD Trigger */}
+          {!isStoryMode && onExportMap && (
+            <button
+              type="button"
+              data-testid="explorer-export-map-hd-btn"
+              onClick={onExportMap}
+              aria-label="Export Peta HD (16:9 atau 9:16)"
+              title="Export Peta HD"
+              className="inline-flex h-11 w-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E5E4DF] bg-white text-xs font-semibold text-[#111111] transition-colors hover:border-[#111111] sm:h-9 sm:w-auto sm:px-2.5"
+            >
+              <Camera className="h-4 w-4 text-[#B8652B] sm:h-3.5 sm:w-3.5" />
+              <span className="hidden xl:inline">Export HD</span>
             </button>
           )}
 

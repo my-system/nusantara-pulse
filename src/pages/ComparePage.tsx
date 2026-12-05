@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router';
 import {
   ArrowUpRight,
   BarChart3,
+  Camera,
   Check,
   Copy,
   GitCompareArrows,
@@ -24,6 +25,7 @@ import { computeRegionStats, getMetricValue } from '../engine/analyticsEngine';
 import { useEChartsInstance } from '../hooks/useEChartsInstance';
 import type { RegionRecord } from '../types/telemetry';
 import { parseCompareCodes } from '../utils/urlState';
+import { ExportStudioModal } from '../components/ui/ExportStudioModal';
 
 /**
  * Curated Monolith Swiss Editorial Light palette:
@@ -83,6 +85,21 @@ export function ComparePage() {
   const [barMetricId, setBarMetricId] = useState<string>('pdrb_per_kapita');
   const [pickerQuery, setPickerQuery] = useState('');
   const [copied, setCopied] = useState(false);
+  const [exportState, setExportState] = useState<{
+    open: boolean;
+    sourceDataUrl: string;
+    title: string;
+    subtitle: string;
+    sourceLabel: string;
+    filenamePrefix: string;
+  }>({
+    open: false,
+    sourceDataUrl: '',
+    title: '',
+    subtitle: '',
+    sourceLabel: '',
+    filenamePrefix: 'perbandingan-nusantara',
+  });
 
   const radarRef = useRef<HTMLDivElement | null>(null);
   const barRef = useRef<HTMLDivElement | null>(null);
@@ -562,9 +579,36 @@ export function ComparePage() {
                   Skor lebih luar selalu berarti kinerja lebih baik (Kemiskinan dibalik)
                 </p>
               </div>
-              <span className="rounded-md border border-[#E5E4DF] bg-[#F7F6F3] px-2 py-0.5 font-mono text-[10px] font-medium text-[#52525B]">
-                6 Dimensi
-              </span>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <span className="hidden rounded-md border border-[#E5E4DF] bg-[#F7F6F3] px-2 py-1 font-mono text-[10px] font-medium text-[#52525B] sm:inline-block">
+                  6 Dimensi
+                </span>
+                <button
+                  type="button"
+                  data-testid="compare-export-radar-hd-btn"
+                  onClick={() => {
+                    const chart = radarChartRef.current;
+                    if (!chart) return;
+                    const names = selectedRecords.map((r) => shortenRegionLabel(r.name)).join(' vs ');
+                    setExportState({
+                      open: true,
+                      sourceDataUrl: chart.getDataURL({
+                        type: 'png',
+                        pixelRatio: 2,
+                        backgroundColor: '#FFFFFF',
+                      }),
+                      title: `Profil Radar 6 Dimensi (${year})`,
+                      subtitle: `Perbandingan skor ternormalisasi 0–100: ${names}`,
+                      sourceLabel: 'Snapshot Resmi WebAPI BPS 2022–2025 & Kalibrasi Struktural',
+                      filenamePrefix: `radar-${activeCodes.join('-')}`,
+                    });
+                  }}
+                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] px-2.5 font-mono text-[10.5px] font-semibold text-[#111111] transition-colors hover:border-[#111111] hover:bg-white"
+                >
+                  <Camera className="h-3.5 w-3.5 text-[#B8652B]" />
+                  <span>Export Grafik HD</span>
+                </button>
+              </div>
             </div>
             <div ref={radarRef} className="h-[310px] w-full" />
           </div>
@@ -585,18 +629,45 @@ export function ComparePage() {
                   </p>
                 </div>
 
-                <select
-                  aria-label="Pilih indikator grafik batang"
-                  value={barMetricId}
-                  onChange={(e) => setBarMetricId(e.target.value)}
-                  className="h-9 max-w-[240px] rounded-lg border border-[#E5E4DF] bg-[#F7F6F3] pl-3 pr-7 text-xs font-semibold text-[#111111] transition-colors focus:border-[#111111] focus:bg-white focus:outline-none"
-                >
-                  {INDICATORS.map((ind) => (
-                    <option key={ind.id} value={ind.id} className="bg-white text-[#111111]">
-                      {ind.label}
-                    </option>
-                  ))}
-                </select>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <select
+                    aria-label="Pilih indikator grafik batang"
+                    value={barMetricId}
+                    onChange={(e) => setBarMetricId(e.target.value)}
+                    className="h-9 max-w-[200px] rounded-lg border border-[#E5E4DF] bg-[#F7F6F3] pl-2.5 pr-6 text-xs font-semibold text-[#111111] transition-colors focus:border-[#111111] focus:bg-white focus:outline-none"
+                  >
+                    {INDICATORS.map((ind) => (
+                      <option key={ind.id} value={ind.id} className="bg-white text-[#111111]">
+                        {ind.label}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    data-testid="compare-export-bar-hd-btn"
+                    onClick={() => {
+                      const chart = barChartRef.current;
+                      if (!chart) return;
+                      const names = selectedRecords.map((r) => shortenRegionLabel(r.name)).join(', ');
+                      setExportState({
+                        open: true,
+                        sourceDataUrl: chart.getDataURL({
+                          type: 'png',
+                          pixelRatio: 2,
+                          backgroundColor: '#FFFFFF',
+                        }),
+                        title: `Komparasi ${activeBarIndicator.label} (${year})`,
+                        subtitle: `${names} dibandingkan garis median nasional (${cohortUniverse.length} wilayah)`,
+                        sourceLabel: activeBarIndicator.source,
+                        filenamePrefix: `komparasi-${barMetricId}`,
+                      });
+                    }}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] px-2.5 font-mono text-[10.5px] font-semibold text-[#111111] transition-colors hover:border-[#111111] hover:bg-white"
+                  >
+                    <Camera className="h-3.5 w-3.5 text-[#B8652B]" />
+                    <span className="hidden sm:inline">Export HD</span>
+                  </button>
+                </div>
               </div>
 
               <div ref={barRef} className="h-[248px] w-full" />
@@ -768,6 +839,18 @@ export function ComparePage() {
           </div>
         </section>
       </div>
+
+      <ExportStudioModal
+        open={exportState.open}
+        onClose={() => setExportState((prev) => ({ ...prev, open: false }))}
+        sourceDataUrl={exportState.sourceDataUrl}
+        title={exportState.title}
+        subtitle={exportState.subtitle}
+        year={year}
+        sourceLabel={exportState.sourceLabel}
+        filenamePrefix={exportState.filenamePrefix}
+        contentBg="#FFFFFF"
+      />
     </div>
   );
 }

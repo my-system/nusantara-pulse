@@ -4,6 +4,7 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   Crosshair,
+  Download,
   FileText,
   GitCompareArrows,
   X,
@@ -24,6 +25,14 @@ import {
   getMetricValue,
   getRegionRanking,
 } from '../../engine/analyticsEngine';
+import { diagnoseRegion } from '../../engine/diagnosticEngine';
+import { ARCHETYPE_TONE } from '../../features/diagnostics/archetypeStyles';
+import { useBpsSyncStore } from '../../data/bpsSyncStore';
+import {
+  buildRegionBpsCsv,
+  buildRegionCsvFilename,
+  triggerCsvDownload,
+} from '../../utils/bpsCsvExport';
 
 const COMPARISON_METRIC_IDS = [
   'pdrb_per_kapita',
@@ -94,6 +103,11 @@ export function RegionalIntelligenceDrawer() {
       activeYear,
     );
   }, [record, primaryStats, ranking, primaryInd, levelRecords, activeYear]);
+
+  const diagnosticReport = useMemo(() => {
+    if (!record) return null;
+    return diagnoseRegion(record, levelRecords, activeYear);
+  }, [record, levelRecords, activeYear]);
 
   const secondaryComparisons = useMemo(() => {
     if (!record) return [];
@@ -460,6 +474,59 @@ export function RegionalIntelligenceDrawer() {
           </div>
         </div>
 
+        {/* Compact Diagnosa & Peluang Utama (v2.5) */}
+        {diagnosticReport && (() => {
+          const tone = ARCHETYPE_TONE[diagnosticReport.primaryBottleneck.archetypeId];
+          const topAction =
+            diagnosticReport.communityActions[0] ?? diagnosticReport.governmentActions[0];
+          const rawNarrative = diagnosticReport.primaryBottleneck.rootCauseNarrative;
+          const sentences = rawNarrative.split(/(?<!\b(?:Kab|Kep|Prov|No|Jt))\.\s+/);
+          const firstSentence = sentences[0].endsWith('.') ? sentences[0] : `${sentences[0]}.`;
+          return (
+            <div
+              data-testid="drawer-diagnostic-card"
+              className="rounded-xl border border-[#E5E4DF] bg-white p-3.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#B8652B]">
+                  Diagnosa &amp; Peluang Utama
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold ${tone.badgeBg} ${tone.badgeBorder} ${tone.badgeText}`}
+                >
+                  <span className={`h-1.5 w-1.5 rounded-full ${tone.dotBg}`} />
+                  {diagnosticReport.primaryBottleneck.shortLabel}
+                </span>
+              </div>
+
+              <p className="mt-2 text-[11px] leading-relaxed text-[#3F3F46]">
+                {firstSentence}
+              </p>
+
+              {topAction && (
+                <div className="mt-2.5 rounded-lg border border-[#A7F3D0] bg-[#ECFDF5]/60 px-2.5 py-2">
+                  <div className="font-mono text-[9px] font-bold uppercase tracking-wider text-[#047857]">
+                    Peluang Aksi Prioritas
+                  </div>
+                  <div className="mt-0.5 text-xs font-semibold text-[#111111]">
+                    {topAction.title}
+                  </div>
+                </div>
+              )}
+
+              <button
+                type="button"
+                data-testid="drawer-open-playbook-btn"
+                onClick={() => navigate(`/region/${record.bpsCode}#diagnostic-playbook`)}
+                className="mt-2.5 inline-flex min-h-[38px] w-full items-center justify-between rounded-lg border border-[#111111] bg-[#111111] px-3 text-[11px] font-semibold text-white transition-colors hover:bg-[#27272A]"
+              >
+                <span>Buka Playbook Lengkap</span>
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          );
+        })()}
+
         {/* Telemetry Auto-Insight */}
         <div className="rounded-lg border border-[#E5E4DF] bg-[#F7F6F3] p-3.5">
           <div className="mb-1.5 flex items-center justify-between text-xs font-semibold text-[#111111]">
@@ -478,15 +545,35 @@ export function RegionalIntelligenceDrawer() {
 
       {/* Action Footer */}
       <div className="space-y-2 border-t border-[#E5E4DF] p-3">
-        <button
-          type="button"
-          data-testid="open-full-dossier-btn"
-          onClick={() => navigate(`/region/${record.bpsCode}`)}
-          className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-[#B8652B]/40 bg-[#B8652B]/10 px-3 text-xs font-semibold text-[#9A4E1C] transition-colors hover:border-[#B8652B] hover:bg-[#B8652B]/15"
-        >
-          <FileText className="h-3.5 w-3.5 text-[#B8652B]" />
-          <span>Buka Dossier Lengkap →</span>
-        </button>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            data-testid="open-full-dossier-btn"
+            onClick={() => navigate(`/region/${record.bpsCode}`)}
+            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-[#B8652B]/40 bg-[#B8652B]/10 px-2.5 text-xs font-semibold text-[#9A4E1C] transition-colors hover:border-[#B8652B] hover:bg-[#B8652B]/15"
+          >
+            <FileText className="h-3.5 w-3.5 text-[#B8652B]" />
+            <span>Buka Dossier</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="drawer-download-csv-btn"
+            onClick={() => {
+              const sync = useBpsSyncStore.getState();
+              const csv = buildRegionBpsCsv(record, {
+                source: sync.source,
+                cached: sync.cached,
+                fetchedAt: sync.fetchedAt,
+              });
+              triggerCsvDownload(csv, buildRegionCsvFilename(record));
+            }}
+            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-[#E5E4DF] bg-white px-2.5 text-xs font-semibold text-[#111111] transition-colors hover:border-[#111111]/45 hover:bg-[#F7F6F3]"
+          >
+            <Download className="h-3.5 w-3.5 text-[#52525B]" />
+            <span>Download CSV</span>
+          </button>
+        </div>
 
         <div className="grid grid-cols-2 gap-2">
           <button

@@ -72,6 +72,10 @@ import {
   patchCartoBasemapStyle,
   type GraticuleLine,
 } from './mapStyleConfig';
+import {
+  isCanvasMostlyBlank,
+  renderFallbackMapDataUrl,
+} from '../../utils/studioExport';
 
 // Point MapLibre GL JS directly to its self-contained ESM worker so Vite dev & prod load with 0 worker errors
 if (typeof window !== 'undefined') {
@@ -93,7 +97,11 @@ function shortenCalloutName(name: string): string {
     .replace(/^Daerah Khusus Ibukota\s+/i, 'DKI ');
 }
 
-export function MapCanvas3D() {
+interface MapCanvas3DProps {
+  onRegisterCapture?: (captureFn: () => string) => void;
+}
+
+export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
   const spatialLevel = useTelemetryStore((s) => s.spatialLevel);
   const vizMode = useTelemetryStore((s) => s.vizMode);
   const colorScaleMode = useTelemetryStore((s) => s.colorScaleMode);
@@ -297,6 +305,10 @@ export function MapCanvas3D() {
         minZoom: 3.4,
         maxZoom: 11.5,
         attributionControl: false,
+        canvasContextAttributes: {
+          antialias: true,
+          preserveDrawingBuffer: true,
+        },
       });
 
       map.addControl(
@@ -1371,6 +1383,51 @@ export function MapCanvas3D() {
     }
     toggleAutoRotate();
   }, [toggleAutoRotate]);
+
+  // Register Studio Export HD map snapshot handler with automatic anti-blank vector fallback
+  useEffect(() => {
+    if (!onRegisterCapture) return;
+    onRegisterCapture(() => {
+      const state = useTelemetryStore.getState();
+      const container = containerRef.current;
+
+      if (container && webglSupported && !force2DFallback && !mapInitError) {
+        try {
+          const canvases = Array.from(container.querySelectorAll('canvas')).filter(
+            (c) => c.width > 0 && c.height > 0,
+          );
+          if (canvases.length > 0) {
+            const width = canvases[0].width;
+            const height = canvases[0].height;
+            const out = document.createElement('canvas');
+            out.width = width;
+            out.height = height;
+            const ctx = out.getContext('2d');
+            if (ctx) {
+              ctx.fillStyle = '#F2EFE9';
+              ctx.fillRect(0, 0, width, height);
+              for (const c of canvases) {
+                ctx.drawImage(c, 0, 0, width, height);
+              }
+              if (!isCanvasMostlyBlank(out)) {
+                return out.toDataURL('image/png');
+              }
+            }
+          }
+        } catch {
+          // Fall through to guaranteed vector choropleth fallback
+        }
+      }
+
+      return renderFallbackMapDataUrl({
+        spatialLevel: state.spatialLevel,
+        metricId: state.primaryMetricId,
+        year: state.activeYear,
+        colorScaleMode: state.colorScaleMode,
+        selectedRegionCode: state.selectedRegionCode,
+      });
+    });
+  }, [onRegisterCapture, webglSupported, force2DFallback, mapInitError]);
 
   if (!webglSupported || force2DFallback || mapInitError) {
     return (

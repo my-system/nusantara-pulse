@@ -11,12 +11,13 @@ const RankingsPage = lazy(() => import('../pages/RankingsPage'));
 const SimulatorPage = lazy(() => import('../pages/SimulatorPage'));
 const ComparePage = lazy(() => import('../pages/ComparePage'));
 const MethodologyPage = lazy(() => import('../pages/MethodologyPage'));
+const InteractiveHubPage = lazy(() => import('../pages/InteractiveHubPage'));
 
 function RouteSkeleton() {
   return (
-    <div className="flex min-h-[70dvh] w-full items-center justify-center bg-[#060A12] px-4">
-      <div className="flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-3 font-mono text-xs text-cyan-300">
-        <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-cyan-400" />
+    <div className="flex min-h-[70dvh] w-full items-center justify-center bg-[#F7F6F3] px-4">
+      <div className="flex items-center gap-3 rounded-xl border border-[#E5E4DF] bg-white px-4 py-3 font-mono text-xs text-[#111111] shadow-xs">
+        <span className="h-2.5 w-2.5 rounded-full bg-[#B8652B]" />
         <span>Memuat ruang kerja telemetri...</span>
       </div>
     </div>
@@ -88,6 +89,14 @@ export function AppRouter() {
           element={
             <Suspense fallback={<RouteSkeleton />}>
               <ComparePage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="play"
+          element={
+            <Suspense fallback={<RouteSkeleton />}>
+              <InteractiveHubPage />
             </Suspense>
           }
         />

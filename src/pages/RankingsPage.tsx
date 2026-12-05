@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   ArrowDown,
@@ -23,6 +23,10 @@ import {
   computeRegionStats,
   getMetricValue,
 } from '../engine/analyticsEngine';
+import { diagnoseAllRegions } from '../engine/diagnosticEngine';
+import { PROBLEM_ARCHETYPE_META } from '../data/regionalEndowments';
+import { ARCHETYPE_TONE } from '../features/diagnostics/archetypeStyles';
+import type { ProblemArchetypeId } from '../types/diagnostics';
 import type {
   IslandGroup,
   OutlierStatus,
@@ -43,6 +47,13 @@ type SortField =
 
 type OutlierFilter = 'all' | 'high-outlier' | 'low-outlier';
 type QuadrantFilter = 'all' | QuadrantCode;
+type ArchetypeFilter = 'all' | ProblemArchetypeId;
+
+const ARCHETYPE_IDS = Object.keys(PROBLEM_ARCHETYPE_META) as ProblemArchetypeId[];
+
+function isValidArchetype(raw: string | null): raw is ProblemArchetypeId {
+  return raw !== null && Object.prototype.hasOwnProperty.call(PROBLEM_ARCHETYPE_META, raw);
+}
 
 const ISLAND_OPTIONS: (IslandGroup | 'all')[] = [
   'all',
@@ -91,17 +102,25 @@ interface EnrichedRow {
   zScore: number;
   outlier: OutlierStatus;
   quadrant: QuadrantCode;
+  archetypeId: ProblemArchetypeId;
+  archetypeLabel: string;
+  archetypeShortLabel: string;
   sparkline: number[];
 }
 
 export function RankingsPage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
+  const initialArchetype = searchParams.get('archetype');
   const [level, setLevel] = useState<SpatialLevel>('regency');
   const [year, setYear] = useState<number>(BASELINE_HISTORICAL_YEAR);
   const [island, setIsland] = useState<IslandGroup | 'all'>('all');
   const [quadrantFilter, setQuadrantFilter] = useState<QuadrantFilter>('all');
   const [outlierFilter, setOutlierFilter] = useState<OutlierFilter>('all');
+  const [archetypeFilter, setArchetypeFilter] = useState<ArchetypeFilter>(
+    isValidArchetype(initialArchetype) ? initialArchetype : 'all',
+  );
   const [query, setQuery] = useState('');
   const [sortField, setSortField] = useState<SortField>('ipm');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
@@ -110,7 +129,33 @@ export function RankingsPage() {
 
   const tableScrollRef = useRef<HTMLDivElement | null>(null);
 
+  useEffect(() => {
+    const paramArch = searchParams.get('archetype');
+    if (isValidArchetype(paramArch)) {
+      setArchetypeFilter(paramArch);
+    } else if (paramArch === null && archetypeFilter !== 'all') {
+      // Keep user selection unless explicitly removed via URL navigation
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
+
+  const handleArchetypeChange = (next: ArchetypeFilter) => {
+    setArchetypeFilter(next);
+    const nextParams = new URLSearchParams(searchParams);
+    if (next === 'all') {
+      nextParams.delete('archetype');
+    } else {
+      nextParams.set('archetype', next);
+    }
+    setSearchParams(nextParams, { replace: true });
+  };
+
   const rawRecords = useMemo(() => getRecordsByLevel(level), [level]);
+
+  const diagnosticMap = useMemo(
+    () => diagnoseAllRegions(rawRecords, year),
+    [rawRecords, year],
+  );
 
   const enrichedRows = useMemo<EnrichedRow[]>(() => {
     const pdrbStats = computeRegionStats(rawRecords, 'pdrb_per_kapita', year);
@@ -146,6 +191,11 @@ export function RankingsPage() {
         getMetricValue(rec, 'ipm', yr),
       );
 
+      const diag = diagnosticMap.get(rec.bpsCode);
+      const archetypeId: ProblemArchetypeId =
+        diag?.primaryBottleneck.archetypeId ?? 'balanced-growth';
+      const archetypeMeta = PROBLEM_ARCHETYPE_META[archetypeId];
+
       return {
         record: rec,
         rank: 0,
@@ -157,6 +207,9 @@ export function RankingsPage() {
         zScore,
         outlier,
         quadrant,
+        archetypeId,
+        archetypeLabel: archetypeMeta.label,
+        archetypeShortLabel: archetypeMeta.shortLabel,
         sparkline,
         _rankVal: metricVal,
       };
@@ -174,7 +227,7 @@ export function RankingsPage() {
       ...rest,
       rank: rankMap.get(rest.record.bpsCode) ?? 0,
     }));
-  }, [rawRecords, year, sortField]);
+  }, [rawRecords, year, sortField, diagnosticMap]);
 
   const filteredRows = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -182,11 +235,13 @@ export function RankingsPage() {
       if (island !== 'all' && row.record.islandGroup !== island) return false;
       if (quadrantFilter !== 'all' && row.quadrant !== quadrantFilter) return false;
       if (outlierFilter !== 'all' && row.outlier !== outlierFilter) return false;
+      if (archetypeFilter !== 'all' && row.archetypeId !== archetypeFilter) return false;
       if (q) {
         const match =
           row.record.name.toLowerCase().includes(q) ||
           row.record.bpsCode.includes(q) ||
-          row.record.provinceName.toLowerCase().includes(q);
+          row.record.provinceName.toLowerCase().includes(q) ||
+          row.archetypeLabel.toLowerCase().includes(q);
         if (!match) return false;
       }
       return true;
@@ -216,7 +271,16 @@ export function RankingsPage() {
       };
       return (mapVal(a) - mapVal(b)) * mul;
     });
-  }, [enrichedRows, island, quadrantFilter, outlierFilter, query, sortField, sortDir]);
+  }, [
+    enrichedRows,
+    island,
+    quadrantFilter,
+    outlierFilter,
+    archetypeFilter,
+    query,
+    sortField,
+    sortDir,
+  ]);
 
   const rowVirtualizer = useVirtualizer({
     count: filteredRows.length,
@@ -257,6 +321,7 @@ export function RankingsPage() {
       'PDRB_Non_Migas_Pct',
       'Kuadran',
       'Outlier_IQR',
+      'Arketipe_Masalah',
     ];
     const csvLines = [
       header.join(','),
@@ -275,6 +340,7 @@ export function RankingsPage() {
           r.nonMigas.toFixed(2),
           r.quadrant,
           r.outlier,
+          `"${r.archetypeLabel.replace(/"/g, '""')}"`,
         ].join(','),
       ),
     ];
@@ -307,7 +373,7 @@ export function RankingsPage() {
       data-testid="rankings-page"
       className="bg-carto-grid min-h-[100dvh] w-full"
     >
-      <div className="mx-auto max-w-[1400px] space-y-5 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-[1400px] space-y-5 px-4 pb-24 pt-6 sm:px-6 md:pb-10 lg:px-8">
         <header className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-800/80 pb-4">
           <div>
             <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-cyan-400">
@@ -372,83 +438,130 @@ export function RankingsPage() {
         </header>
 
         {/* Filter Bar */}
-        <section className="tactical-card grid grid-cols-1 gap-2.5 rounded-2xl p-3.5 sm:grid-cols-2 lg:grid-cols-12">
-          <div className="relative lg:col-span-4">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Cari nama daerah, provinsi, atau kode BPS..."
-              aria-label="Filter wilayah di tabel peringkat"
-              className="h-11 w-full rounded-xl border border-slate-700/80 bg-slate-950/80 pl-9 pr-8 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery('')}
-                aria-label="Hapus pencarian"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-100"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
+        <section className="tactical-card space-y-2.5 rounded-2xl p-3.5">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-12">
+            <div className="relative lg:col-span-3">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Cari daerah, provinsi, kode BPS..."
+                aria-label="Filter wilayah di tabel peringkat"
+                className="h-11 w-full rounded-xl border border-slate-700/80 bg-slate-950/80 pl-9 pr-8 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  aria-label="Hapus pencarian"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-100"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            <select
+              aria-label="Filter Arketipe Masalah"
+              data-testid="archetype-filter-select"
+              value={archetypeFilter}
+              onChange={(e) => handleArchetypeChange(e.target.value as ArchetypeFilter)}
+              className="h-11 rounded-xl border border-slate-700/80 bg-slate-950/80 px-3 text-xs font-medium text-slate-200 focus:border-cyan-500 focus:outline-none lg:col-span-3"
+            >
+              <option value="all" className="bg-slate-950">Semua Arketipe Masalah</option>
+              {ARCHETYPE_IDS.map((id) => (
+                <option key={id} value={id} className="bg-slate-950">
+                  {PROBLEM_ARCHETYPE_META[id].shortLabel} — {PROBLEM_ARCHETYPE_META[id].label}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filter Pulau"
+              value={island}
+              onChange={(e) => setIsland(e.target.value as IslandGroup | 'all')}
+              className="h-11 rounded-xl border border-slate-700/80 bg-slate-950/80 px-3 text-xs text-slate-200 focus:border-cyan-500 focus:outline-none lg:col-span-2"
+            >
+              {ISLAND_OPTIONS.map((opt) => (
+                <option key={opt} value={opt} className="bg-slate-950">
+                  {opt === 'all' ? 'Semua Pulau' : opt}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filter Tahun"
+              value={year}
+              onChange={(e) => setYear(Number(e.target.value))}
+              className="h-11 rounded-xl border border-slate-700/80 bg-slate-950/80 px-3 font-mono text-xs text-slate-200 focus:border-cyan-500 focus:outline-none lg:col-span-2"
+            >
+              {AVAILABLE_YEARS.map((yr) => (
+                <option key={yr} value={yr} className="bg-slate-950">
+                  {yr} {isProjectedYear(yr) ? '(Proyeksi)' : '(Historis)'}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filter Kuadran"
+              value={quadrantFilter}
+              onChange={(e) => setQuadrantFilter(e.target.value as QuadrantFilter)}
+              className="h-11 rounded-xl border border-slate-700/80 bg-slate-950/80 px-3 text-xs text-slate-200 focus:border-cyan-500 focus:outline-none lg:col-span-1"
+            >
+              <option value="all" className="bg-slate-950">Kuadran</option>
+              <option value="HH" className="bg-slate-950">HH</option>
+              <option value="LH" className="bg-slate-950">LH</option>
+              <option value="HL" className="bg-slate-950">HL</option>
+              <option value="LL" className="bg-slate-950">LL</option>
+            </select>
+
+            <select
+              aria-label="Filter Outlier Tukey IQR"
+              value={outlierFilter}
+              onChange={(e) => setOutlierFilter(e.target.value as OutlierFilter)}
+              className="h-11 rounded-xl border border-slate-700/80 bg-slate-950/80 px-3 text-xs text-slate-200 focus:border-cyan-500 focus:outline-none lg:col-span-1"
+            >
+              <option value="all" className="bg-slate-950">IQR</option>
+              <option value="high-outlier" className="bg-slate-950">High</option>
+              <option value="low-outlier" className="bg-slate-950">Low</option>
+            </select>
           </div>
 
-          <select
-            aria-label="Filter Pulau"
-            value={island}
-            onChange={(e) => setIsland(e.target.value as IslandGroup | 'all')}
-            className="h-11 rounded-xl border border-slate-700/80 bg-slate-950/80 px-3 text-xs text-slate-200 focus:border-cyan-500 focus:outline-none lg:col-span-2"
-          >
-            {ISLAND_OPTIONS.map((opt) => (
-              <option key={opt} value={opt} className="bg-slate-950">
-                {opt === 'all' ? 'Semua Pulau' : opt}
-              </option>
-            ))}
-          </select>
-
-          <select
-            aria-label="Filter Tahun"
-            value={year}
-            onChange={(e) => setYear(Number(e.target.value))}
-            className="h-11 rounded-xl border border-slate-700/80 bg-slate-950/80 px-3 font-mono text-xs text-slate-200 focus:border-cyan-500 focus:outline-none lg:col-span-2"
-          >
-            {AVAILABLE_YEARS.map((yr) => (
-              <option key={yr} value={yr} className="bg-slate-950">
-                {yr} {isProjectedYear(yr) ? '(Proyeksi)' : '(Historis)'}
-              </option>
-            ))}
-          </select>
-
-          <select
-            aria-label="Filter Kuadran"
-            value={quadrantFilter}
-            onChange={(e) => setQuadrantFilter(e.target.value as QuadrantFilter)}
-            className="h-11 rounded-xl border border-slate-700/80 bg-slate-950/80 px-3 text-xs text-slate-200 focus:border-cyan-500 focus:outline-none lg:col-span-2"
-          >
-            <option value="all" className="bg-slate-950">Semua Kuadran</option>
-            <option value="HH" className="bg-slate-950">HH · Unggul Seimbang</option>
-            <option value="LH" className="bg-slate-950">LH · Efisien Sosial</option>
-            <option value="HL" className="bg-slate-950">HL · Paradoks Ekstraktif</option>
-            <option value="LL" className="bg-slate-950">LL · Prioritas Afirmasi</option>
-          </select>
-
-          <select
-            aria-label="Filter Outlier Tukey IQR"
-            value={outlierFilter}
-            onChange={(e) => setOutlierFilter(e.target.value as OutlierFilter)}
-            className="h-11 rounded-xl border border-slate-700/80 bg-slate-950/80 px-3 text-xs text-slate-200 focus:border-cyan-500 focus:outline-none lg:col-span-2"
-          >
-            <option value="all" className="bg-slate-950">Semua Distribusi</option>
-            <option value="high-outlier" className="bg-slate-950">High Outlier (IQR)</option>
-            <option value="low-outlier" className="bg-slate-950">Low Outlier (IQR)</option>
-          </select>
+          {archetypeFilter !== 'all' && (() => {
+            const tone = ARCHETYPE_TONE[archetypeFilter];
+            return (
+              <div
+                data-testid="active-archetype-chip"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#ECEAE4] bg-[#FAF9F6] px-3 py-2 text-xs"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#71717A]">
+                    Filter Arketipe Aktif:
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[11px] font-bold ${tone.badgeBg} ${tone.badgeBorder} ${tone.badgeText}`}
+                  >
+                    <span className={`h-1.5 w-1.5 rounded-full ${tone.dotBg}`} />
+                    {PROBLEM_ARCHETYPE_META[archetypeFilter].label}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleArchetypeChange('all')}
+                  className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#E5E4DF] bg-white px-2.5 font-mono text-[11px] font-medium text-[#111111] hover:border-[#111111]"
+                >
+                  <X className="h-3 w-3" />
+                  <span>Reset Arketipe</span>
+                </button>
+              </div>
+            );
+          })()}
         </section>
 
         {/* DESKTOP VIRTUALIZED TABLE */}
         <section className="tactical-card hidden overflow-hidden rounded-2xl md:block">
-          <div className="grid grid-cols-[40px_64px_minmax(190px,2fr)_110px_100px_100px_100px_84px_76px_78px] items-center gap-2 border-b border-slate-800 bg-slate-950/90 px-4 py-3 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="grid grid-cols-[36px_54px_minmax(170px,1.7fr)_150px_92px_88px_84px_76px_64px_56px_46px] items-center gap-2 border-b border-slate-800 bg-slate-950/90 px-4 py-3 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-400">
             <span className="text-center">Pilih</span>
             <button
               type="button"
@@ -464,6 +577,7 @@ export function RankingsPage() {
             >
               Wilayah &amp; Provinsi <SortIcon field="name" />
             </button>
+            <span>Arketipe Masalah</span>
             <button
               type="button"
               onClick={() => handleSort('pdrb_per_kapita')}
@@ -492,9 +606,9 @@ export function RankingsPage() {
             >
               Konekt. <SortIcon field="konektivitas" />
             </button>
-            <span className="text-center">Tren IPM</span>
-            <span className="text-center">Kuadran</span>
-            <span className="text-right">Aksi</span>
+            <span className="text-center">Tren</span>
+            <span className="text-center">Kuad.</span>
+            <span className="text-right">3D</span>
           </div>
 
           <div
@@ -513,6 +627,7 @@ export function RankingsPage() {
                 const row = filteredRows[virtualRow.index];
                 const isSelected = selectedCodes.includes(row.record.bpsCode);
                 const zRatio = Math.min(100, Math.max(8, 50 + row.zScore * 20));
+                const archTone = ARCHETYPE_TONE[row.archetypeId];
                 return (
                   <div
                     key={row.record.bpsCode}
@@ -524,7 +639,7 @@ export function RankingsPage() {
                       height: `${virtualRow.size}px`,
                       transform: `translateY(${virtualRow.start}px)`,
                     }}
-                    className={`grid grid-cols-[40px_64px_minmax(190px,2fr)_110px_100px_100px_100px_84px_76px_78px] items-center gap-2 border-b border-slate-800/60 px-4 text-xs transition-colors ${
+                    className={`grid grid-cols-[36px_54px_minmax(170px,1.7fr)_150px_92px_88px_84px_76px_64px_56px_46px] items-center gap-2 border-b border-slate-800/60 px-4 text-xs transition-colors ${
                       isSelected ? 'bg-cyan-500/10' : 'hover:bg-slate-800/40'
                     }`}
                   >
@@ -550,6 +665,15 @@ export function RankingsPage() {
                       <div className="truncate font-mono text-[10px] text-slate-400">
                         {row.record.bpsCode} · {row.record.provinceName}
                       </div>
+                    </div>
+                    <div className="min-w-0">
+                      <span
+                        title={row.archetypeLabel}
+                        className={`inline-flex max-w-full items-center gap-1 truncate rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold ${archTone.badgeBg} ${archTone.badgeBorder} ${archTone.badgeText}`}
+                      >
+                        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${archTone.dotBg}`} />
+                        <span className="truncate">{row.archetypeShortLabel}</span>
+                      </span>
                     </div>
                     <div className="text-right font-mono text-slate-100 tabular-nums">
                       {formatMetricValue(row.pdrb, pdrbInd)}
@@ -615,6 +739,7 @@ export function RankingsPage() {
         <section className="space-y-2.5 md:hidden">
           {filteredRows.slice(0, mobileVisibleCount).map((row) => {
             const isSelected = selectedCodes.includes(row.record.bpsCode);
+            const archTone = ARCHETYPE_TONE[row.archetypeId];
             return (
               <div
                 key={row.record.bpsCode}
@@ -638,11 +763,19 @@ export function RankingsPage() {
                     <div className="mt-0.5 font-mono text-[10px] text-slate-400">
                       {row.record.bpsCode} · {row.record.provinceName} · {row.quadrant}
                     </div>
+                    <div className="mt-1.5">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold ${archTone.badgeBg} ${archTone.badgeBorder} ${archTone.badgeText}`}
+                      >
+                        <span className={`h-1.5 w-1.5 rounded-full ${archTone.dotBg}`} />
+                        {row.archetypeShortLabel}
+                      </span>
+                    </div>
                   </Link>
                   <button
                     type="button"
                     onClick={() => toggleSelect(row.record.bpsCode)}
-                    className={`min-h-[38px] rounded-lg border px-2.5 font-mono text-[10px] ${
+                    className={`min-h-[44px] shrink-0 rounded-lg border px-2.5 font-mono text-[10px] ${
                       isSelected
                         ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
                         : 'border-slate-700 bg-slate-900 text-slate-300'
