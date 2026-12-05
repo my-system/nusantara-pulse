@@ -1,4 +1,6 @@
 import type { IslandGroup, RegionRecord } from '../types/telemetry';
+import { applyBpsSnapshotInPlace, type BpsTelemetrySnapshot } from '../engine/bpsAdapter';
+import bpsOfficialSnapshotRaw from './bpsOfficialSnapshot.json';
 
 interface ProvinceSeedInput {
   bpsCode: string;
@@ -140,6 +142,9 @@ export const PROVINCES_DATA: RegionRecord[] = PROVINCE_INPUTS.map((p) => ({
   centroid: p.centroid,
   metricsByYear: buildMetricsByYear(p),
 }));
+
+const BPS_SNAPSHOT = bpsOfficialSnapshotRaw as unknown as BpsTelemetrySnapshot;
+applyBpsSnapshotInPlace(PROVINCES_DATA, [], BPS_SNAPSHOT);
 
 export const PROVINCE_BY_CODE: Record<string, RegionRecord> = Object.fromEntries(
   PROVINCES_DATA.map((p) => [p.bpsCode, p]),

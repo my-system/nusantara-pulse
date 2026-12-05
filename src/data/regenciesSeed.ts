@@ -1,6 +1,8 @@
 import type { IslandGroup, RegionRecord } from '../types/telemetry';
+import { applyBpsSnapshotInPlace, type BpsTelemetrySnapshot } from '../engine/bpsAdapter';
 import { PROVINCES_DATA } from './provincesSeed';
 import regenciesMetaRaw from './regenciesMeta.json';
+import bpsOfficialSnapshotRaw from './bpsOfficialSnapshot.json';
 
 interface RegencyMeta {
   bpsCode: string;
@@ -131,6 +133,9 @@ export const REGENCIES_DATA: RegionRecord[] = REGENCIES_META.map((meta) => {
     metricsByYear: applyArchetypeModifiers(prov.metricsByYear, archetype, rng),
   };
 });
+
+const BPS_SNAPSHOT = bpsOfficialSnapshotRaw as unknown as BpsTelemetrySnapshot;
+applyBpsSnapshotInPlace([], REGENCIES_DATA, BPS_SNAPSHOT);
 
 export const REGENCY_BY_CODE: Record<string, RegionRecord> = Object.fromEntries(
   REGENCIES_DATA.map((r) => [r.bpsCode, r]),

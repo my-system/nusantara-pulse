@@ -21,6 +21,7 @@ import { useTelemetryStore } from '../store/useTelemetryStore';
 import { safeGetStorage, safeSetStorage } from '../utils/urlState';
 import { CommandPalette } from '../components/ui/CommandPalette';
 import { ShortcutsModal } from '../components/ui/ShortcutsModal';
+import { BpsSyncStatusIndicator } from '../components/ui/BpsSyncStatusIndicator';
 
 interface NavItem {
   to: string;
@@ -272,12 +273,16 @@ export function TelemetryAppShell() {
             })}
           </div>
 
-          {/* Bottom Utility Controls: Shortcuts (?), Zen Mode (Z), Collapse/Expand */}
+          {/* Bottom Utility Controls: BPS Sync Status, Shortcuts (?), Zen Mode (Z), Collapse/Expand */}
           <div
             className={`space-y-1 border-t p-2 ${
               darkChrome ? 'border-slate-800/70' : 'border-[#ECEAE4]'
             }`}
           >
+            <div className="pb-1">
+              <BpsSyncStatusIndicator variant="rail" expanded={railExpanded} />
+            </div>
+
             <button
               type="button"
               onClick={() => setShortcutsOpen(true)}
@@ -527,6 +532,12 @@ export function TelemetryAppShell() {
                 <Search className={`h-4 w-4 ${darkChrome ? 'text-cyan-400' : 'text-[#B8652B]'}`} />
                 <span>Pencarian Global (514 Wilayah)</span>
               </button>
+
+              <BpsSyncStatusIndicator
+                variant="mobile"
+                expanded
+                onNavigate={() => setMobileMoreOpen(false)}
+              />
             </div>
           </div>
         </div>

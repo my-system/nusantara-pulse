@@ -226,8 +226,8 @@ export function simulatePolicyScenario(
       deltaConn * elasticities.slopeIpmPerConnectivity +
       deltaInfra * elasticities.slopeIpmPerInfra +
       deltaNonMigas * elasticities.slopeIpmPerNonMigas,
-    45,
-    92,
+    Math.min(30, baseIpm),
+    Math.max(95, baseIpm),
   );
 
   const nextPov = clamp(
@@ -235,8 +235,8 @@ export function simulatePolicyScenario(
       deltaConn * elasticities.slopePovertyPerConnectivity +
       deltaInfra * elasticities.slopePovertyPerInfra +
       deltaDisaster * elasticities.slopePovertyPerDisaster,
-    1.2,
-    45,
+    Math.min(0.8, basePov),
+    Math.max(55, basePov),
   );
 
   const nextPdrb = clamp(
@@ -244,8 +244,8 @@ export function simulatePolicyScenario(
       deltaConn * elasticities.slopePdrbPerConnectivity +
       deltaNonMigas * elasticities.slopePdrbPerNonMigas +
       Math.abs(deltaDisaster) * 0.14,
-    10,
-    600,
+    Math.min(8, basePdrb),
+    Math.max(850, basePdrb),
   );
 
   // Build simulated record clone to evaluate new national ranks & quadrant honestly

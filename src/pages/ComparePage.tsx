@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import {
+  ArrowUpRight,
+  BarChart3,
   Check,
   Copy,
   GitCompareArrows,
@@ -23,13 +25,17 @@ import { useEChartsInstance } from '../hooks/useEChartsInstance';
 import type { RegionRecord } from '../types/telemetry';
 import { parseCompareCodes } from '../utils/urlState';
 
+/**
+ * Curated Monolith Swiss Editorial Light palette:
+ * high contrast on white paper, visually harmonious, and colorblind-distinguishable.
+ */
 const REGION_PALETTE = [
-  '#22D3EE',
-  '#F59E0B',
-  '#10B981',
-  '#A78BFA',
-  '#FB7185',
-  '#38BDF8',
+  '#111111', // Obsidian Ink
+  '#B8652B', // Monolith Terracotta
+  '#2A6B5D', // Deep Editorial Sage
+  '#52607A', // Architectural Slate
+  '#9E473D', // Madder Rust
+  '#8C7352', // Warm Bronze Ochre
 ];
 
 const COHORT_PRESETS = [
@@ -68,6 +74,10 @@ const RADAR_METRIC_IDS = [
   'pdrb_non_migas',
 ];
 
+function shortenRegionLabel(name: string): string {
+  return name.replace(/^Kabupaten\s+/i, 'Kab. ').replace(/^Kota\s+/i, '');
+}
+
 export function ComparePage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [barMetricId, setBarMetricId] = useState<string>('pdrb_per_kapita');
@@ -97,6 +107,46 @@ export function ComparePage() {
       .filter((r): r is RegionRecord => Boolean(r));
   }, [activeCodes]);
 
+  const cohortUniverse = useMemo(() => {
+    const level = selectedRecords[0]?.level ?? 'regency';
+    return getRecordsByLevel(level);
+  }, [selectedRecords]);
+
+  const statsByIndicator = useMemo(() => {
+    return new Map(
+      INDICATORS.map((ind) => [ind.id, computeRegionStats(cohortUniverse, ind.id, year)]),
+    );
+  }, [cohortUniverse, year]);
+
+  const activeBarIndicator = getIndicator(barMetricId);
+  const activeBarStats = statsByIndicator.get(barMetricId);
+
+  const barSummary = useMemo(() => {
+    if (selectedRecords.length === 0) return null;
+    const rows = selectedRecords.map((rec, idx) => ({
+      rec,
+      color: REGION_PALETTE[idx % REGION_PALETTE.length],
+      value: getMetricValue(rec, barMetricId, year),
+    }));
+    const sorted = [...rows].sort((a, b) =>
+      activeBarIndicator.polarity === 'higher-is-better'
+        ? b.value - a.value
+        : a.value - b.value,
+    );
+    const top = sorted[0];
+    const bottom = sorted[sorted.length - 1];
+    const maxVal = Math.max(...rows.map((r) => r.value));
+    const minVal = Math.min(...rows.map((r) => r.value));
+    const gapRatio = minVal > 0 ? maxVal / minVal : null;
+    return {
+      rows,
+      top,
+      bottom,
+      gapRatio,
+      median: activeBarStats?.median ?? null,
+    };
+  }, [selectedRecords, barMetricId, year, activeBarIndicator.polarity, activeBarStats]);
+
   const pickerMatches = useMemo(() => {
     const q = pickerQuery.trim().toLowerCase();
     if (!q) return [];
@@ -112,41 +162,42 @@ export function ComparePage() {
       .slice(0, 6);
   }, [pickerQuery, activeCodes]);
 
-  // Render ECharts Normalized 6-Axis Radar Chart
+  // Render ECharts Normalized 6-Axis Radar Chart (Monolith Light Editorial)
   useEffect(() => {
     const chart = radarChartRef.current;
     if (!chart || selectedRecords.length === 0) return;
-
-    const cohortRecords = getRecordsByLevel(selectedRecords[0].level);
-    const statsByMetric = new Map(
-      RADAR_METRIC_IDS.map((id) => [id, computeRegionStats(cohortRecords, id, year)]),
-    );
 
     chart.setOption(
       {
         animationDuration: 340,
         tooltip: {
           trigger: 'item',
-          backgroundColor: '#0B1120',
-          borderColor: '#334155',
-          textStyle: { color: '#E2E8F0', fontSize: 11, fontFamily: 'JetBrains Mono' },
+          backgroundColor: '#FFFFFF',
+          borderColor: '#E5E4DF',
+          borderWidth: 1,
+          textStyle: { color: '#111111', fontSize: 11, fontFamily: 'JetBrains Mono' },
+          extraCssText: 'box-shadow: 0 10px 28px rgba(17,17,17,0.12); border-radius: 10px;',
         },
         legend: {
-          bottom: 0,
-          textStyle: { color: '#CBD5E1', fontSize: 11 },
+          bottom: 2,
+          itemWidth: 10,
+          itemHeight: 10,
+          itemGap: 14,
+          textStyle: { color: '#27272A', fontSize: 11, fontFamily: 'Plus Jakarta Sans' },
         },
         radar: {
-          radius: '64%',
+          radius: '62%',
           center: ['50%', '45%'],
           splitNumber: 4,
           axisName: {
-            color: '#94A3B8',
+            color: '#27272A',
             fontSize: 10,
+            fontWeight: 600,
             fontFamily: 'JetBrains Mono',
           },
-          splitLine: { lineStyle: { color: 'rgba(148,163,184,0.16)' } },
-          splitArea: { areaStyle: { color: ['rgba(15,23,42,0.4)', 'rgba(11,17,32,0.2)'] } },
-          axisLine: { lineStyle: { color: 'rgba(148,163,184,0.2)' } },
+          splitLine: { lineStyle: { color: '#E5E4DF' } },
+          splitArea: { areaStyle: { color: ['#FFFFFF', '#FAF9F6'] } },
+          axisLine: { lineStyle: { color: '#DDD9D0' } },
           indicator: RADAR_METRIC_IDS.map((id) => {
             const ind = getIndicator(id);
             return {
@@ -165,7 +216,7 @@ export function ComparePage() {
               const color = REGION_PALETTE[idx % REGION_PALETTE.length];
               const values = RADAR_METRIC_IDS.map((id) => {
                 const ind = getIndicator(id);
-                const st = statsByMetric.get(id);
+                const st = statsByIndicator.get(id);
                 const val = getMetricValue(rec, id, year);
                 const upperBound = Math.max(st?.upperFence ?? 0, st?.max ?? 0);
                 if (!st || upperBound - st.min <= 1e-9) return 50;
@@ -178,11 +229,13 @@ export function ComparePage() {
                 return Number(score.toFixed(1));
               });
               return {
-                name: rec.name,
+                name: shortenRegionLabel(rec.name),
                 value: values,
+                symbol: 'circle',
+                symbolSize: 5,
                 lineStyle: { color, width: 2 },
-                itemStyle: { color },
-                areaStyle: { color, opacity: 0.14 },
+                itemStyle: { color, borderColor: '#FFFFFF', borderWidth: 1 },
+                areaStyle: { color, opacity: 0.09 },
               };
             }),
           },
@@ -190,59 +243,141 @@ export function ComparePage() {
       },
       true,
     );
-  }, [selectedRecords, year, radarChartRef]);
+  }, [selectedRecords, statsByIndicator, year, radarChartRef]);
 
-  // Render ECharts Grouped Bar Chart for active barMetricId
+  // Render ECharts Horizontal Comparison Bar Chart with Direct Labels & National Median Reference Line
   useEffect(() => {
     const chart = barChartRef.current;
-    if (!chart || selectedRecords.length === 0) return;
+    if (!chart || !barSummary) return;
 
-    const ind = getIndicator(barMetricId);
-    const values = selectedRecords.map((rec) => getMetricValue(rec, barMetricId, year));
+    const ind = activeBarIndicator;
+    const medianVal = barSummary.median;
+    const maxDataVal = Math.max(
+      ...barSummary.rows.map((r) => r.value),
+      medianVal ?? 0,
+    );
+    const computeNiceMax = (raw: number): number => {
+      if (raw <= 0) return 100;
+      const isBounded100 = ind.unit === '%' || ind.unit === 'Poin' || ind.unit === 'Indeks';
+      if (isBounded100 && raw >= 75 && raw <= 100) return 100;
+      const padded = raw * 1.04;
+      const magnitude = Math.pow(10, Math.floor(Math.log10(padded)));
+      const norm = padded / magnitude;
+      const nice =
+        norm <= 1 ? 1 :
+        norm <= 1.2 ? 1.2 :
+        norm <= 1.5 ? 1.5 :
+        norm <= 2 ? 2 :
+        norm <= 2.5 ? 2.5 :
+        norm <= 3 ? 3 :
+        norm <= 4 ? 4 :
+        norm <= 5 ? 5 :
+        norm <= 6 ? 6 :
+        norm <= 7 ? 7 :
+        norm <= 8 ? 8 : 10;
+      return Number((nice * magnitude).toPrecision(6));
+    };
+    const xAxisMax = computeNiceMax(maxDataVal);
+
+    // Reverse order so the first region sits at the top of the horizontal chart
+    const orderedRows = [...barSummary.rows].reverse();
 
     chart.setOption(
       {
         animationDuration: 300,
-        grid: { left: 48, right: 16, top: 28, bottom: 52 },
+        grid: { left: 132, right: 72, top: 28, bottom: 28 },
         tooltip: {
           trigger: 'axis',
           axisPointer: { type: 'shadow' },
-          backgroundColor: '#0B1120',
-          borderColor: '#334155',
-          textStyle: { color: '#E2E8F0', fontSize: 11, fontFamily: 'JetBrains Mono' },
+          backgroundColor: '#FFFFFF',
+          borderColor: '#E5E4DF',
+          borderWidth: 1,
+          textStyle: { color: '#111111', fontSize: 11, fontFamily: 'JetBrains Mono' },
+          extraCssText: 'box-shadow: 0 10px 28px rgba(17,17,17,0.12); border-radius: 10px;',
+          formatter: (params: unknown) => {
+            const list = Array.isArray(params) ? params : [params];
+            const item = list[0] as { name?: string; value?: number } | undefined;
+            if (!item || typeof item.value !== 'number') return '';
+            const medLine =
+              medianVal !== null
+                ? `<div style="margin-top:3px;color:#6B6B73;font-size:10px;">Median Nas: ${formatMetricValue(medianVal, ind)} ${ind.unit}</div>`
+                : '';
+            return `<div style="font-weight:700;color:#111111;margin-bottom:2px;">${item.name ?? ''}</div><div>${formatMetricValue(item.value, ind)} <span style="color:#6B6B73;">${ind.unit}</span></div>${medLine}`;
+          },
         },
         xAxis: {
-          type: 'category',
-          data: selectedRecords.map((r) =>
-            r.name.replace(/^Kabupaten\s+/i, 'Kab. ').replace(/^Kota\s+/i, ''),
-          ),
-          axisLine: { lineStyle: { color: '#334155' } },
-          axisLabel: { color: '#CBD5E1', fontSize: 10, rotate: 12 },
+          type: 'value',
+          max: xAxisMax,
+          splitLine: { lineStyle: { color: '#ECEAE4', type: 'dashed' } },
+          axisLine: { show: false },
+          axisTick: { show: false },
+          axisLabel: { color: '#71717A', fontFamily: 'JetBrains Mono', fontSize: 10 },
         },
         yAxis: {
-          type: 'value',
-          name: ind.unit,
-          nameTextStyle: { color: '#64748B', fontSize: 10, fontFamily: 'JetBrains Mono' },
-          splitLine: { lineStyle: { color: 'rgba(148,163,184,0.1)' } },
-          axisLabel: { color: '#94A3B8', fontFamily: 'JetBrains Mono', fontSize: 10 },
+          type: 'category',
+          data: orderedRows.map((r) => shortenRegionLabel(r.rec.name)),
+          axisLine: { lineStyle: { color: '#D6D3CB' } },
+          axisTick: { show: false },
+          axisLabel: {
+            color: '#111111',
+            fontWeight: 600,
+            fontSize: 11,
+            fontFamily: 'Plus Jakarta Sans',
+            width: 120,
+            overflow: 'truncate',
+          },
         },
         series: [
           {
             type: 'bar',
-            barMaxWidth: 42,
-            data: values.map((v, idx) => ({
-              value: Number(v.toFixed(2)),
+            barMaxWidth: 22,
+            label: {
+              show: true,
+              position: 'right',
+              distance: 8,
+              color: '#111111',
+              fontWeight: 700,
+              fontFamily: 'JetBrains Mono',
+              fontSize: 11,
+              formatter: (p: { value: unknown }) =>
+                typeof p.value === 'number' ? formatMetricValue(p.value, ind) : '',
+            },
+            data: orderedRows.map((row) => ({
+              value: Number(row.value.toFixed(2)),
               itemStyle: {
-                color: REGION_PALETTE[idx % REGION_PALETTE.length],
-                borderRadius: [6, 6, 0, 0],
+                color: row.color,
+                borderRadius: [0, 5, 5, 0],
               },
             })),
+            markLine:
+              medianVal !== null
+                ? {
+                    symbol: ['none', 'none'],
+                    silent: true,
+                    lineStyle: { color: '#B8652B', type: 'dashed', width: 1.5 },
+                    label: {
+                      show: true,
+                      position: 'end',
+                      formatter: `Med ${formatMetricValue(medianVal, ind)}`,
+                      color: '#9A4E1C',
+                      backgroundColor: '#FAF5F0',
+                      borderColor: '#E8D1BE',
+                      borderWidth: 1,
+                      borderRadius: 4,
+                      padding: [2, 6],
+                      fontFamily: 'JetBrains Mono',
+                      fontSize: 9.5,
+                      fontWeight: 600,
+                    },
+                    data: [{ xAxis: Number(medianVal.toFixed(2)) }],
+                  }
+                : undefined,
           },
         ],
       },
       true,
     );
-  }, [selectedRecords, barMetricId, year, barChartRef]);
+  }, [barSummary, activeBarIndicator, barChartRef]);
 
   const handleCopyShareUrl = () => {
     try {
@@ -259,36 +394,38 @@ export function ComparePage() {
   return (
     <div
       data-testid="compare-page"
-      className="bg-carto-grid min-h-[100dvh] w-full"
+      className="min-h-[100dvh] w-full bg-[#F7F6F3] text-[#111111]"
     >
-      <div className="mx-auto max-w-[1360px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
-        {/* Header */}
-        <header className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-800/80 pb-4">
-          <div>
-            <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-cyan-400">
-              Benchmarking Studio · URL-Synced Cohort Analytics
+      <div className="mx-auto max-w-[1360px] space-y-5 px-4 pb-10 pt-6 sm:px-6 sm:pt-7 lg:px-8">
+        {/* Monolith Editorial Header */}
+        <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E5E4DF] pb-5">
+          <div className="min-w-0">
+            <div className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[#B8652B]">
+              <GitCompareArrows className="h-3.5 w-3.5" />
+              <span>BENCHMARKING // COHORT COMPARISON ({year})</span>
             </div>
-            <h1 className="mt-1 font-display text-2xl font-bold text-slate-50 sm:text-3xl">
+            <h1 className="mt-1.5 font-display text-2xl font-bold tracking-tight text-[#111111] sm:text-3xl">
               Studio Perbandingan Multi-Wilayah
             </h1>
-            <p className="mt-1 text-xs text-slate-400">
-              Bandingkan 2 hingga 6 wilayah secara serentak menggunakan radar ternormalisasi,
-              grafik batang, dan matriks polaritas sadar arah.
+            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[#6B6B73]">
+              Bandingkan 2 hingga 6 wilayah secara serentak menggunakan profil radar ternormalisasi,
+              grafik batang terhadap median nasional, dan matriks presisi sadar polaritas.
             </p>
           </div>
+
           <button
             type="button"
             onClick={handleCopyShareUrl}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-cyan-500/40 bg-cyan-500/12 px-4 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20"
+            className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-[#111111] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#27272A]"
           >
             {copied ? (
               <>
-                <Check className="h-4 w-4 text-emerald-400" />
-                <span className="text-emerald-300">Tautan Tersalin</span>
+                <Check className="h-3.5 w-3.5 text-emerald-400" />
+                <span>Tautan Tersalin</span>
               </>
             ) : (
               <>
-                <Copy className="h-4 w-4 text-cyan-400" />
+                <Copy className="h-3.5 w-3.5 text-[#E39A67]" />
                 <span>Salin Tautan Perbandingan</span>
               </>
             )}
@@ -296,50 +433,68 @@ export function ComparePage() {
         </header>
 
         {/* Cohort Presets */}
-        <section className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+        <section
+          aria-label="Preset Kohort Wilayah"
+          className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4"
+        >
           {COHORT_PRESETS.map((preset) => {
             const isActive = preset.codes.join(',') === activeCodes.join(',');
             return (
               <button
                 key={preset.id}
                 type="button"
+                aria-pressed={isActive}
                 onClick={() => setCodes(preset.codes)}
-                className={`tactical-card rounded-xl p-3.5 text-left transition-colors ${
-                  isActive ? 'border-cyan-400/70 bg-cyan-500/10' : ''
+                className={`rounded-xl border p-3.5 text-left transition-all ${
+                  isActive
+                    ? 'border-[#111111] bg-[#111111] text-white shadow-sm'
+                    : 'border-[#E5E4DF] bg-white text-[#111111] hover:border-[#111111]/35 hover:bg-[#FAF9F6]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-display text-xs font-semibold text-slate-100">
+                  <span className="font-display text-xs font-bold">
                     {preset.label}
                   </span>
                   <Sparkles
-                    className={`h-3.5 w-3.5 ${
-                      isActive ? 'text-cyan-400' : 'text-slate-600'
+                    className={`h-3.5 w-3.5 shrink-0 ${
+                      isActive ? 'text-[#E39A67]' : 'text-[#A1A1AA]'
                     }`}
                   />
                 </div>
-                <p className="mt-1 text-[11px] text-slate-400">{preset.desc}</p>
+                <p
+                  className={`mt-1 text-[11px] leading-snug ${
+                    isActive ? 'text-white/75' : 'text-[#6B6B73]'
+                  }`}
+                >
+                  {preset.desc}
+                </p>
               </button>
             );
           })}
         </section>
 
         {/* Active Region Chips + Add Region Picker */}
-        <section className="tactical-card rounded-2xl p-4">
+        <section
+          aria-label="Daftar Wilayah Aktif dalam Perbandingan"
+          className="rounded-xl border border-[#E5E4DF] bg-white p-3.5 shadow-[0_1px_2px_rgba(17,17,17,0.03)]"
+        >
           <div className="flex flex-wrap items-center gap-2">
             {selectedRecords.map((rec, idx) => (
               <span
                 key={rec.bpsCode}
-                className="inline-flex min-h-[38px] items-center gap-2 rounded-xl border border-slate-700/90 bg-slate-900/90 px-3 text-xs text-slate-100"
+                className="inline-flex min-h-[36px] items-center gap-2 rounded-lg border border-[#E5E4DF] bg-[#F7F6F3] px-3 text-xs text-[#111111]"
               >
                 <span
-                  className="h-2.5 w-2.5 rounded-full"
+                  className="h-2.5 w-2.5 shrink-0 rounded-full"
                   style={{ backgroundColor: REGION_PALETTE[idx % REGION_PALETTE.length] }}
                 />
-                <Link to={`/region/${rec.bpsCode}`} className="font-medium hover:text-cyan-300">
+                <Link
+                  to={`/region/${rec.bpsCode}`}
+                  className="font-semibold text-[#111111] transition-colors hover:text-[#B8652B]"
+                >
                   {rec.name}
                 </Link>
-                <span className="font-mono text-[10px] text-slate-400">{rec.bpsCode}</span>
+                <span className="font-mono text-[10px] text-[#71717A]">{rec.bpsCode}</span>
                 {selectedRecords.length > 2 && (
                   <button
                     type="button"
@@ -347,7 +502,7 @@ export function ComparePage() {
                       setCodes(activeCodes.filter((c) => c !== rec.bpsCode))
                     }
                     aria-label={`Hapus ${rec.name}`}
-                    className="ml-0.5 rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-rose-300"
+                    className="ml-0.5 rounded p-0.5 text-[#71717A] transition-colors hover:bg-[#E5E4DF] hover:text-rose-700"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -356,18 +511,18 @@ export function ComparePage() {
             ))}
 
             {selectedRecords.length < 6 && (
-              <div className="relative min-w-[230px] flex-1">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+              <div className="relative min-w-[240px] flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#8A8A94]" />
                 <input
                   type="text"
                   value={pickerQuery}
                   onChange={(e) => setPickerQuery(e.target.value)}
                   placeholder="Tambah wilayah ke perbandingan (maks 6)..."
                   aria-label="Tambah wilayah ke perbandingan"
-                  className="h-10 w-full rounded-xl border border-slate-700/80 bg-slate-950/80 pl-8 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
+                  className="h-9 w-full rounded-lg border border-[#E5E4DF] bg-[#FAF9F6] pl-8 pr-3 text-xs text-[#111111] placeholder:text-[#8A8A94] focus:border-[#111111] focus:bg-white focus:outline-none"
                 />
                 {pickerMatches.length > 0 && (
-                  <div className="hud-panel absolute left-0 right-0 top-11 z-30 overflow-hidden rounded-xl shadow-2xl">
+                  <div className="absolute left-0 right-0 top-10 z-30 overflow-hidden rounded-xl border border-[#E5E4DF] bg-white shadow-xl">
                     {pickerMatches.map((m) => (
                       <button
                         key={`${m.level}-${m.bpsCode}`}
@@ -376,13 +531,13 @@ export function ComparePage() {
                           setCodes([...activeCodes, m.bpsCode]);
                           setPickerQuery('');
                         }}
-                        className="flex min-h-[40px] w-full items-center justify-between px-3 py-2 text-left text-xs hover:bg-slate-800/80"
+                        className="flex min-h-[40px] w-full items-center justify-between px-3 py-2 text-left text-xs transition-colors hover:bg-[#F7F6F3]"
                       >
-                        <span className="truncate text-slate-100">
+                        <span className="truncate font-medium text-[#111111]">
                           {m.name}{' '}
-                          <span className="text-slate-400">· {m.provinceName}</span>
+                          <span className="font-normal text-[#6B6B73]">· {m.provinceName}</span>
                         </span>
-                        <span className="inline-flex items-center gap-1 font-mono text-[10px] text-cyan-300">
+                        <span className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold text-[#B8652B]">
                           <Plus className="h-3 w-3" /> {m.bpsCode}
                         </span>
                       </button>
@@ -394,86 +549,154 @@ export function ComparePage() {
           </div>
         </section>
 
-        {/* CHARTS GRID: Normalized Radar + Grouped Bar */}
-        <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <div className="tactical-card rounded-2xl p-5 lg:col-span-6">
-            <div className="mb-2 flex items-center justify-between">
+        {/* CHARTS GRID: Normalized Radar + Horizontal Absolute Comparison Bar */}
+        <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          {/* Left: 6-Axis Radar */}
+          <div className="rounded-xl border border-[#E5E4DF] bg-white p-5 shadow-[0_1px_2px_rgba(17,17,17,0.03)] lg:col-span-6">
+            <div className="mb-3 flex items-start justify-between gap-2 border-b border-[#ECEAE4] pb-3">
               <div>
-                <h2 className="font-display text-sm font-semibold text-slate-100">
+                <h2 className="font-display text-sm font-bold text-[#111111]">
                   Profil Multi-Dimensi Ternormalisasi (0–100)
                 </h2>
-                <p className="text-[11px] text-slate-400">
+                <p className="mt-0.5 text-[11px] text-[#6B6B73]">
                   Skor lebih luar selalu berarti kinerja lebih baik (Kemiskinan dibalik)
                 </p>
               </div>
-              <GitCompareArrows className="h-4 w-4 text-cyan-400" />
+              <span className="rounded-md border border-[#E5E4DF] bg-[#F7F6F3] px-2 py-0.5 font-mono text-[10px] font-medium text-[#52525B]">
+                6 Dimensi
+              </span>
             </div>
-            <div ref={radarRef} className="h-[320px] w-full" />
+            <div ref={radarRef} className="h-[310px] w-full" />
           </div>
 
-          <div className="tactical-card rounded-2xl p-5 lg:col-span-6">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="font-display text-sm font-semibold text-slate-100">
-                  Komparasi Nilai Absolut ({year})
-                </h2>
-                <p className="text-[11px] text-slate-400">
-                  Pilih indikator untuk membandingkan selisih nilai aktual
-                </p>
+          {/* Right: Horizontal Absolute Comparison Bar + Live Spread Strip */}
+          <div className="flex flex-col justify-between rounded-xl border border-[#E5E4DF] bg-white p-5 shadow-[0_1px_2px_rgba(17,17,17,0.03)] lg:col-span-6">
+            <div>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#ECEAE4] pb-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <BarChart3 className="h-4 w-4 shrink-0 text-[#B8652B]" />
+                    <h2 className="font-display truncate text-sm font-bold text-[#111111]">
+                      Komparasi Nilai Absolut ({year})
+                    </h2>
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-[#6B6B73]">
+                    Nilai aktual ({activeBarIndicator.unit}) dibandingkan garis median nasional
+                  </p>
+                </div>
+
+                <select
+                  aria-label="Pilih indikator grafik batang"
+                  value={barMetricId}
+                  onChange={(e) => setBarMetricId(e.target.value)}
+                  className="h-9 max-w-[240px] rounded-lg border border-[#E5E4DF] bg-[#F7F6F3] pl-3 pr-7 text-xs font-semibold text-[#111111] transition-colors focus:border-[#111111] focus:bg-white focus:outline-none"
+                >
+                  {INDICATORS.map((ind) => (
+                    <option key={ind.id} value={ind.id} className="bg-white text-[#111111]">
+                      {ind.label}
+                    </option>
+                  ))}
+                </select>
               </div>
-              <select
-                aria-label="Pilih indikator grafik batang"
-                value={barMetricId}
-                onChange={(e) => setBarMetricId(e.target.value)}
-                className="h-9 rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-xs text-slate-200 focus:border-cyan-500 focus:outline-none"
-              >
-                {INDICATORS.map((ind) => (
-                  <option key={ind.id} value={ind.id} className="bg-slate-950">
-                    {ind.label}
-                  </option>
-                ))}
-              </select>
+
+              <div ref={barRef} className="h-[248px] w-full" />
             </div>
-            <div ref={barRef} className="h-[320px] w-full" />
+
+            {/* Compact Spread Summary Strip */}
+            {barSummary && (
+              <div className="mt-3 grid grid-cols-3 gap-2 border-t border-[#ECEAE4] pt-3">
+                <div className="rounded-lg border border-[#ECEAE4] bg-[#FAF9F6] px-2.5 py-2">
+                  <div className="font-mono text-[9.5px] uppercase text-[#71717A]">
+                    Terbaik Kohort
+                  </div>
+                  <div className="mt-0.5 truncate text-[11px] font-bold text-[#111111]">
+                    {shortenRegionLabel(barSummary.top.rec.name)}
+                  </div>
+                  <div className="font-mono text-[10px] font-semibold text-emerald-700 tabular-nums">
+                    {formatMetricValue(barSummary.top.value, activeBarIndicator)}{' '}
+                    {activeBarIndicator.unit}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-[#ECEAE4] bg-[#FAF9F6] px-2.5 py-2">
+                  <div className="font-mono text-[9.5px] uppercase text-[#71717A]">
+                    Median Nasional
+                  </div>
+                  <div className="mt-0.5 font-mono text-xs font-bold text-[#B8652B] tabular-nums">
+                    {barSummary.median !== null
+                      ? formatMetricValue(barSummary.median, activeBarIndicator)
+                      : '—'}
+                  </div>
+                  <div className="font-mono text-[10px] text-[#6B6B73]">
+                    {activeBarIndicator.unit} ({cohortUniverse.length} wil)
+                  </div>
+                </div>
+                <div className="rounded-lg border border-[#ECEAE4] bg-[#FAF9F6] px-2.5 py-2">
+                  <div className="font-mono text-[9.5px] uppercase text-[#71717A]">
+                    Rasio Ketimpangan
+                  </div>
+                  <div className="mt-0.5 font-mono text-xs font-bold text-[#111111] tabular-nums">
+                    {barSummary.gapRatio !== null ? `${barSummary.gapRatio.toFixed(2)}×` : '—'}
+                  </div>
+                  <div className="truncate font-mono text-[10px] text-[#6B6B73]">
+                    vs {shortenRegionLabel(barSummary.bottom.rec.name)}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </section>
 
-        {/* POLARITY-AWARE PRECISION MATRIX TABLE */}
-        <section className="tactical-card overflow-hidden rounded-2xl">
-          <div className="border-b border-slate-800/80 px-5 py-3.5">
-            <h2 className="font-display text-sm font-semibold text-slate-100">
-              Matriks Presisi Sadar Polaritas (Hijau = Terbaik · Coral = Terlemah)
-            </h2>
+        {/* POLARITY-AWARE PRECISION MATRIX TABLE (Monolith Registry Style) */}
+        <section className="overflow-hidden rounded-xl border border-[#E5E4DF] bg-white shadow-[0_1px_2px_rgba(17,17,17,0.03)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E4DF] px-5 py-3.5">
+            <div>
+              <h2 className="font-display text-sm font-bold text-[#111111]">
+                Matriks Presisi Sadar Polaritas ({year})
+              </h2>
+              <p className="text-[11px] text-[#6B6B73]">
+                Nilai terbaik &amp; terlemah dalam kohort disorot otomatis mengikuti arah polaritas indikator
+              </p>
+            </div>
+            <div className="flex items-center gap-2 font-mono text-[10px]">
+              <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-800">
+                ● Terbaik Kohort
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 font-semibold text-rose-800">
+                ● Terlemah Kohort
+              </span>
+            </div>
           </div>
+
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-slate-800 bg-slate-950/70 font-mono text-[10px] uppercase text-slate-400">
-                  <th className="px-4 py-3">Indikator</th>
-                  <th className="px-3 py-3">Arah</th>
+                <tr className="border-b border-[#E5E4DF] bg-[#FAF9F6] font-mono text-[10px] uppercase tracking-wider text-[#6B6B73]">
+                  <th className="px-5 py-3 font-semibold">Indikator</th>
+                  <th className="px-3 py-3 font-semibold">Arah</th>
+                  <th className="px-3 py-3 text-right font-semibold">Median Nas.</th>
                   {selectedRecords.map((rec, idx) => (
-                    <th key={rec.bpsCode} className="px-4 py-3 text-right">
-                      <div className="inline-flex items-center gap-1.5">
+                    <th key={rec.bpsCode} className="px-4 py-3 text-right font-semibold">
+                      <Link
+                        to={`/region/${rec.bpsCode}`}
+                        className="group inline-flex items-center gap-1.5 text-[#111111] transition-colors hover:text-[#B8652B]"
+                      >
                         <span
-                          className="h-2 w-2 rounded-full"
+                          className="h-2 w-2 shrink-0 rounded-full"
                           style={{
                             backgroundColor: REGION_PALETTE[idx % REGION_PALETTE.length],
                           }}
                         />
-                        <Link
-                          to={`/region/${rec.bpsCode}`}
-                          className="text-slate-200 hover:text-cyan-300"
-                        >
-                          {rec.name.replace(/^Kabupaten\s+/i, 'Kab. ')}
-                        </Link>
-                      </div>
+                        <span>{shortenRegionLabel(rec.name)}</span>
+                        <ArrowUpRight className="h-3 w-3 text-[#A1A1AA] transition-colors group-hover:text-[#B8652B]" />
+                      </Link>
                     </th>
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/70">
+              <tbody className="divide-y divide-[#ECEAE4]">
                 {INDICATORS.map((ind) => {
                   const vals = selectedRecords.map((r) => getMetricValue(r, ind.id, year));
+                  const st = statsByIndicator.get(ind.id);
                   const bestVal =
                     ind.polarity === 'higher-is-better'
                       ? Math.max(...vals)
@@ -484,15 +707,34 @@ export function ComparePage() {
                       : Math.max(...vals);
 
                   return (
-                    <tr key={ind.id} className="hover:bg-slate-800/35">
-                      <td className="px-4 py-3 font-medium text-slate-200">
-                        {ind.label}
-                        <span className="ml-1.5 font-mono text-[10px] text-slate-500">
-                          ({ind.unit})
-                        </span>
+                    <tr
+                      key={ind.id}
+                      onClick={() => setBarMetricId(ind.id)}
+                      className={`cursor-pointer transition-colors ${
+                        barMetricId === ind.id
+                          ? 'bg-[#FAF5F0]/70'
+                          : 'hover:bg-[#FAF9F6]'
+                      }`}
+                    >
+                      <td className="px-5 py-3">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`font-semibold ${
+                              barMetricId === ind.id ? 'text-[#B8652B]' : 'text-[#111111]'
+                            }`}
+                          >
+                            {ind.label}
+                          </span>
+                          <span className="font-mono text-[10px] text-[#71717A]">
+                            ({ind.unit})
+                          </span>
+                        </div>
                       </td>
-                      <td className="px-3 py-3 font-mono text-[10px] text-slate-400">
+                      <td className="px-3 py-3 font-mono text-[10px] text-[#6B6B73]">
                         {ind.polarity === 'higher-is-better' ? '↑ Tinggi' : '↓ Rendah'}
+                      </td>
+                      <td className="px-3 py-3 text-right font-mono text-[11px] text-[#6B6B73] tabular-nums">
+                        {st ? formatMetricValue(st.median, ind) : '—'}
                       </td>
                       {selectedRecords.map((rec, i) => {
                         const v = vals[i];
@@ -502,15 +744,19 @@ export function ComparePage() {
                         return (
                           <td
                             key={rec.bpsCode}
-                            className={`px-4 py-3 text-right font-mono tabular-nums ${
-                              isBest
-                                ? 'bg-emerald-500/10 font-bold text-emerald-300'
-                                : isWorst
-                                  ? 'bg-rose-500/10 font-semibold text-rose-300'
-                                  : 'text-slate-200'
-                            }`}
+                            className="px-4 py-3 text-right font-mono tabular-nums"
                           >
-                            {formatMetricValue(v, ind)}
+                            <span
+                              className={`inline-block rounded-md px-2 py-0.5 ${
+                                isBest
+                                  ? 'border border-emerald-200 bg-emerald-50 font-bold text-emerald-800'
+                                  : isWorst
+                                    ? 'border border-rose-200 bg-rose-50 font-semibold text-rose-800'
+                                    : 'font-medium text-[#111111]'
+                              }`}
+                            >
+                              {formatMetricValue(v, ind)}
+                            </span>
                           </td>
                         );
                       })}

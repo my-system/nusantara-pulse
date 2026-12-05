@@ -25,9 +25,9 @@ export const INDICATORS: IndicatorDefinition[] = [
     unit: 'Jt Rp',
     category: 'ekonomi',
     polarity: 'higher-is-better',
-    source: 'BPS — Produk Domestik Regional Bruto',
+    source: 'WebAPI BPS (var 288) — PDRB per Kapita ADHB 2022–2025',
     description:
-      'Nilai tambah barang dan jasa per penduduk atas dasar harga berlaku. Mencerminkan kapasitas produksi ekonomi wilayah, termasuk efek sektor ekstraktif dan hilirisasi.',
+      'Nilai tambah barang dan jasa per penduduk atas dasar harga berlaku. Tingkat provinsi bersumber resmi WebAPI BPS; sub-provinsi dikalibrasi terhadap agregat provinsi BPS.',
     decimals: 1,
   },
   {
@@ -37,9 +37,9 @@ export const INDICATORS: IndicatorDefinition[] = [
     unit: 'Poin',
     category: 'pembangunan',
     polarity: 'higher-is-better',
-    source: 'BPS — Indeks Pembangunan Manusia',
+    source: 'WebAPI BPS (var 2205) — IPM Long Form SP2020 (38 Prov & 514 Kab/Kota)',
     description:
-      'Komposit capaian umur panjang dan hidup sehat, pengetahuan, serta standar hidup layak dalam skala 0–100.',
+      'Komposit capaian umur panjang dan hidup sehat, pengetahuan, serta standar hidup layak dalam skala 0–100 dari publikasi resmi WebAPI BPS 2022–2025.',
     decimals: 2,
   },
   {
@@ -49,9 +49,9 @@ export const INDICATORS: IndicatorDefinition[] = [
     unit: '%',
     category: 'pembangunan',
     polarity: 'lower-is-better',
-    source: 'BPS — Susenas Profil Kemiskinan',
+    source: 'WebAPI BPS (var 621) — Persentase Penduduk Miskin P0 (38 Prov & 514 Kab/Kota)',
     description:
-      'Persentase penduduk yang berada di bawah garis kemiskinan daerah. Nilai lebih rendah menandakan kesejahteraan lebih merata.',
+      'Persentase penduduk yang berada di bawah garis kemiskinan daerah dari publikasi resmi WebAPI BPS 2022–2025. Nilai lebih rendah menandakan kesejahteraan lebih merata.',
     decimals: 2,
   },
   {
@@ -61,7 +61,7 @@ export const INDICATORS: IndicatorDefinition[] = [
     unit: 'Indeks',
     category: 'konektivitas',
     polarity: 'higher-is-better',
-    source: 'Kemenhub & BIG — Simpul Pelabuhan, Jalan & Tol Laut',
+    source: 'Model Komposit Regional — Simpul Pelabuhan, Jalan & Tol Laut',
     description:
       'Skor komposit 0–100 keterhubungan simpul pelabuhan, jalan mantap, frekuensi angkutan logistik antarpulau, dan efisiensi biaya angkut.',
     decimals: 1,
@@ -73,9 +73,9 @@ export const INDICATORS: IndicatorDefinition[] = [
     unit: '%',
     category: 'konektivitas',
     polarity: 'higher-is-better',
-    source: 'Komdigi & PLN — Elektrifikasi & Penetrasi Pita Lebar',
+    source: 'WebAPI BPS (var 398) — Rumah Tangga Mengakses Internet 2022–2025',
     description:
-      'Persentase rumah tangga yang terjangkau jaringan listrik andal serta konektivitas internet pita lebar 4G/serat optik.',
+      'Persentase rumah tangga yang mengakses internet (Perkotaan+Perdesaan) dari WebAPI BPS pada 38 provinsi dan dikalibrasi pada 514 kabupaten/kota.',
     decimals: 1,
   },
   {
@@ -85,7 +85,7 @@ export const INDICATORS: IndicatorDefinition[] = [
     unit: '%',
     category: 'ekonomi',
     polarity: 'higher-is-better',
-    source: 'BPS — Struktur Lapangan Usaha Regional',
+    source: 'Kalibrasi Struktur Lapangan Usaha Regional (BPS Baseline)',
     description:
       'Kontribusi sektor manufaktur, jasa, perdagangan, dan agribisnis di luar migas/pertambangan primer. Mengukur diversifikasi ekonomi.',
     decimals: 1,
@@ -97,9 +97,9 @@ export const INDICATORS: IndicatorDefinition[] = [
     unit: 'Jt Rp',
     category: 'ekonomi',
     polarity: 'higher-is-better',
-    source: 'BPS — Daya Beli Riil Rumah Tangga (PPP)',
+    source: 'WebAPI BPS (var 416) — Pengeluaran Disesuaikan PPP (38 Prov & 514 Kab/Kota)',
     description:
-      'Rata-rata pengeluaran riil per kapita per tahun yang disesuaikan paritas daya beli. Membedakan kemakmuran rumah tangga vs output korporasi ekstraktif.',
+      'Rata-rata pengeluaran riil per kapita per tahun (PPP) dari publikasi resmi WebAPI BPS 2022–2025. Membedakan daya beli rumah tangga vs output korporasi ekstraktif.',
     decimals: 2,
   },
   {
@@ -109,7 +109,7 @@ export const INDICATORS: IndicatorDefinition[] = [
     unit: 'Skor',
     category: 'risiko',
     polarity: 'lower-is-better',
-    source: 'BNPB — Indeks Risiko Bencana Indonesia (IRBI)',
+    source: 'Kalibrasi BNPB — Indeks Risiko Bencana Indonesia (IRBI)',
     description:
       'Tingkat kerentanan multihazard (gempa, tsunami, banjir, longsor, karhutla) dalam rentang 0–240. Nilai lebih rendah berarti ketangguhan lebih tinggi.',
     decimals: 1,

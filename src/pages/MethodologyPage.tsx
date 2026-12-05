@@ -6,6 +6,7 @@ import {
   FileCode2,
   GitBranch,
   Layers,
+  RefreshCw,
   Search,
   ShieldCheck,
   Sigma,
@@ -13,6 +14,7 @@ import {
 import { INDICATORS } from '../data/indicators';
 import { PROVINCES_DATA } from '../data/provincesSeed';
 import { REGENCIES_DATA } from '../data/regenciesSeed';
+import { useBpsSyncStore } from '../data/bpsSyncStore';
 
 type CrosswalkFilter = 'all' | 'papua-dob' | 'dki' | 'sulawesi';
 
@@ -42,6 +44,7 @@ const FORMULAS = [
 export function MethodologyPage() {
   const [crosswalkQuery, setCrosswalkQuery] = useState('');
   const [crosswalkFilter, setCrosswalkFilter] = useState<CrosswalkFilter>('papua-dob');
+  const bpsSync = useBpsSyncStore();
 
   const crosswalkRows = useMemo(() => {
     const q = crosswalkQuery.trim().toLowerCase();
@@ -90,6 +93,102 @@ export function MethodologyPage() {
             $0 Vercel yang mengisolasi konteks WebGL2 secara ketat.
           </p>
         </header>
+
+        {/* SECTION 0: INTEGRASI WEBAPI BPS */}
+        <section aria-label="Integrasi WebAPI BPS">
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <Database className="h-4 w-4 text-[#B8652B]" />
+                <h2 className="font-display text-lg font-semibold text-[#111111]">
+                  Integrasi Data Resmi WebAPI BPS (Domain 0000 · 2022–2025)
+                </h2>
+              </div>
+              <p className="mt-0.5 text-xs text-[#6B6B73]">
+                5 indikator makro utama diambil dari portal resmi webapi.bps.go.id lewat proxy server
+                terproteksi; 3 indikator komposit/BNPB tetap dipelihara sebagai pelengkap struktural.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void bpsSync.hydrateFromServer(true)}
+              disabled={bpsSync.syncing}
+              className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#111111] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#27272A] disabled:opacity-60"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${bpsSync.syncing ? 'animate-spin' : ''}`} />
+              <span>{bpsSync.syncing ? 'Menyinkronkan BPS...' : 'Sinkronkan Ulang BPS'}</span>
+            </button>
+          </div>
+
+          <div className="overflow-hidden rounded-xl border border-[#E5E4DF] bg-white shadow-[0_1px_2px_rgba(17,17,17,0.03)]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ECEAE4] bg-[#FAF9F6] px-4 py-3 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
+                    bpsSync.source === 'live-bps'
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                      : 'border-[#E5E4DF] bg-white text-[#111111]'
+                  }`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      bpsSync.source === 'live-bps' ? 'bg-emerald-600' : 'bg-[#B8652B]'
+                    }`}
+                  />
+                  {bpsSync.source === 'live-bps'
+                    ? 'WebAPI BPS Live Aktif'
+                    : 'Snapshot Resmi BPS 2022–2025'}
+                </span>
+                <span className="font-mono text-[11px] text-[#6B6B73]">
+                  Tahun Historis: {bpsSync.years.join(', ')}
+                </span>
+              </div>
+              <span className="font-mono text-[10px] text-[#6B6B73]">
+                Sinkronisasi: {new Date(bpsSync.fetchedAt).toLocaleString('id-ID')}
+              </span>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[640px] border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#E5E4DF] font-mono text-[10px] uppercase tracking-[0.06em] text-[#6B6B73]">
+                    <th className="px-4 py-2.5">Var ID</th>
+                    <th className="px-4 py-2.5">Variabel Resmi BPS</th>
+                    <th className="px-4 py-2.5 text-right">Cakupan Provinsi</th>
+                    <th className="px-4 py-2.5 text-right">Cakupan Kab/Kota</th>
+                    <th className="px-4 py-2.5 text-right">Periode</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#ECEAE4]">
+                  {bpsSync.variables.map((item) => (
+                    <tr key={item.metricId} className="hover:bg-[#FAF9F6]">
+                      <td className="px-4 py-2.5 font-mono font-semibold text-[#B8652B]">
+                        var={item.varId}
+                      </td>
+                      <td className="px-4 py-2.5 font-medium text-[#111111]">{item.title}</td>
+                      <td className="px-4 py-2.5 text-right font-mono tabular-nums text-[#111111]">
+                        {item.matchedProvinces} / 38
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-mono tabular-nums text-[#52525B]">
+                        {item.level === 'both' ? `${item.matchedRegencies} / 514` : 'Agregat Provinsi'}
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-mono text-[#6B6B73]">
+                        {item.years[0]}–{item.years[item.years.length - 1]}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {(bpsSync.note || bpsSync.lastError) && (
+              <div className="border-t border-[#ECEAE4] bg-[#FAF9F6] px-4 py-2.5 text-[11px] text-[#52525B]">
+                {bpsSync.lastError ?? bpsSync.note}
+              </div>
+            )}
+          </div>
+        </section>
 
         {/* SECTION 1: INDICATOR DICTIONARY */}
         <section aria-label="Kamus Indikator Makro">
