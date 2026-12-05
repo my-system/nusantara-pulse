@@ -62,7 +62,7 @@ export function AnalyticsLab() {
       data-showcase-id="explorer-analytics-scatter"
       className={`hud-panel safe-bottom fixed inset-x-0 z-30 flex max-h-[72dvh] flex-col rounded-t-2xl overscroll-contain md:rounded-xl ${
         isShowcaseMode
-          ? 'bottom-[138px] md:bottom-[142px] md:left-4 md:max-h-[300px]'
+          ? 'bottom-[96px] md:bottom-[104px] md:left-4 md:max-h-[336px]'
           : 'bottom-[58px] md:bottom-3 md:left-[calc(var(--rail-offset,0px)+304px)] md:max-h-[360px]'
       } ${selectedRegionCode ? 'md:right-[412px]' : 'md:right-4'}`}
     >
@@ -108,7 +108,11 @@ export function AnalyticsLab() {
       </div>
 
       {/* Active Tab Content */}
-      <div className="flex-1 overflow-y-auto overscroll-contain touch-pan-y p-3.5">
+      <div
+        className={`flex-1 overflow-y-auto overscroll-contain touch-pan-y ${
+          isShowcaseMode ? 'p-2.5 sm:p-3' : 'p-3.5'
+        }`}
+      >
         <Suspense
           fallback={
             <div className="flex h-[195px] items-center justify-center font-mono text-xs text-slate-400">

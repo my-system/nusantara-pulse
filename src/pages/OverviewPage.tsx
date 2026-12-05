@@ -233,6 +233,9 @@ export function OverviewPage() {
   useShowcaseAction((event) => {
     if (event.type === 'overview:select-trend') {
       setSelectedTrendCode(event.bpsCode);
+    } else if (event.type === 'overview:set-islands') {
+      setPage(1);
+      setSelectedIslands(event.islands);
     }
   });
 
@@ -1149,7 +1152,10 @@ export function OverviewPage() {
           </div>
 
           {/* RIGHT (4 COLS): KORIDOR KEPULAUAN CROSS-FILTER (Monolith Acquisition Channels) */}
-          <div className="flex flex-col justify-between rounded-xl border border-[#E5E4DF] bg-white p-5 shadow-[0_1px_2px_rgba(17,17,17,0.03)] lg:col-span-4">
+          <div
+            data-showcase-id="overview-island-filter"
+            className="flex flex-col justify-between rounded-xl border border-[#E5E4DF] bg-white p-5 shadow-[0_1px_2px_rgba(17,17,17,0.03)] lg:col-span-4"
+          >
             <div>
               <div className="flex items-start justify-between gap-2">
                 <div>
@@ -1175,6 +1181,9 @@ export function OverviewPage() {
                     <button
                       key={item.island}
                       type="button"
+                      data-showcase-id={
+                        item.island === 'Sulawesi' ? 'overview-island-sulawesi' : undefined
+                      }
                       onClick={() => toggleIsland(item.island)}
                       aria-pressed={isSelected}
                       className={`group block w-full text-left transition-opacity ${

@@ -166,8 +166,14 @@ export function buildProceduralRegenciesGeo(): RegionFeatureCollection {
 }
 
 const geoCache: Partial<Record<SpatialLevel, RegionFeatureCollection>> = {};
+const loadedRemoteGeo: Partial<Record<SpatialLevel, RegionFeatureCollection>> = {};
+const inflightGeo: Partial<Record<SpatialLevel, Promise<RegionFeatureCollection>>> = {};
 
 export function getImmediateGeo(level: SpatialLevel): RegionFeatureCollection {
+  if (loadedRemoteGeo[level]) {
+    geoCache[level] = loadedRemoteGeo[level]!;
+    return loadedRemoteGeo[level]!;
+  }
   if (!geoCache[level]) {
     geoCache[level] =
       level === 'province'
@@ -202,45 +208,64 @@ function fetchGeoManifest(): Promise<GeoManifest | null> {
 export async function loadIndonesiaGeo(
   level: SpatialLevel,
 ): Promise<RegionFeatureCollection> {
-  const manifest = await fetchGeoManifest();
-  const url =
-    level === 'province' ? manifest?.provincesUrl : manifest?.regenciesUrl;
+  if (loadedRemoteGeo[level]) {
+    geoCache[level] = loadedRemoteGeo[level]!;
+    return loadedRemoteGeo[level]!;
+  }
+  if (inflightGeo[level]) {
+    return inflightGeo[level]!;
+  }
 
-  if (!url) {
+  const job = (async (): Promise<RegionFeatureCollection> => {
+    const manifest = await fetchGeoManifest();
+    const url =
+      level === 'province' ? manifest?.provincesUrl : manifest?.regenciesUrl;
+
+    if (!url) {
+      const immediate = getImmediateGeo(level);
+      loadedRemoteGeo[level] = immediate;
+      geoCache[level] = immediate;
+      return immediate;
+    }
+
+    try {
+      const response = await fetch(url, { headers: { Accept: 'application/json' } });
+      if (!response.ok) {
+        return getImmediateGeo(level);
+      }
+      const data = (await response.json()) as RegionFeatureCollection;
+      if (
+        data?.type === 'FeatureCollection' &&
+        Array.isArray(data.features) &&
+        data.features.length > 0
+      ) {
+        const enriched: RegionFeatureCollection = {
+          type: 'FeatureCollection',
+          features: data.features.map((f) => ({
+            ...f,
+            properties: {
+              ...f.properties,
+              kemendagriCode:
+                f.properties.kemendagriCode ??
+                bpsToKemendagriCode(f.properties.bpsCode),
+            },
+          })),
+        };
+        loadedRemoteGeo[level] = enriched;
+        geoCache[level] = enriched;
+        return enriched;
+      }
+    } catch {
+      // Graceful fallback to built-in silhouettes
+    }
+
     return getImmediateGeo(level);
-  }
+  })().finally(() => {
+    delete inflightGeo[level];
+  });
 
-  try {
-    const response = await fetch(url, { headers: { Accept: 'application/json' } });
-    if (!response.ok) {
-      return getImmediateGeo(level);
-    }
-    const data = (await response.json()) as RegionFeatureCollection;
-    if (
-      data?.type === 'FeatureCollection' &&
-      Array.isArray(data.features) &&
-      data.features.length > 0
-    ) {
-      const enriched: RegionFeatureCollection = {
-        type: 'FeatureCollection',
-        features: data.features.map((f) => ({
-          ...f,
-          properties: {
-            ...f.properties,
-            kemendagriCode:
-              f.properties.kemendagriCode ??
-              bpsToKemendagriCode(f.properties.bpsCode),
-          },
-        })),
-      };
-      geoCache[level] = enriched;
-      return enriched;
-    }
-  } catch {
-    // Graceful fallback to built-in silhouettes
-  }
-
-  return getImmediateGeo(level);
+  inflightGeo[level] = job;
+  return job;
 }
 
 const ENRICHED_PROVINCES: RegionRecord[] = PROVINCES_DATA.map((r) => ({

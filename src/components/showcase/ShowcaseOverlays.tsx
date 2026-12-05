@@ -1,7 +1,8 @@
-import { Compass, RotateCcw, ShieldCheck } from 'lucide-react';
+import { Compass, Database, Link2, RotateCcw, ShieldCheck } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { isProjectedYear } from '../../data/indicators';
-import type { ShowcaseCue, ShowcaseKpiBadge } from '../../data/showcaseTimeline';
+import type { ShowcaseKpiBadge } from '../../data/showcaseTimeline';
+import type { DirectorV2HeroStat } from '../../data/showcaseDirectorV2';
 
 const TONE_STYLE: Record<
   NonNullable<ShowcaseKpiBadge['tone']>,
@@ -30,6 +31,32 @@ const TONE_STYLE: Record<
     bg: 'bg-[#0B0F17]/94',
     label: 'text-[#34D399]',
     sub: 'text-[#CBD5E1]',
+  },
+};
+
+const HERO_STAT_TONE: Record<
+  NonNullable<DirectorV2HeroStat['tone']>,
+  { accent: string; border: string; badge: string }
+> = {
+  terracotta: {
+    accent: '#E39A67',
+    border: 'border-[#E39A67]/45',
+    badge: 'bg-[#E39A67]/15 text-[#FDBA74]',
+  },
+  cyan: {
+    accent: '#22D3EE',
+    border: 'border-[#22D3EE]/45',
+    badge: 'bg-[#22D3EE]/15 text-[#67E8F9]',
+  },
+  emerald: {
+    accent: '#34D399',
+    border: 'border-[#34D399]/45',
+    badge: 'bg-[#34D399]/15 text-[#6EE7B7]',
+  },
+  amber: {
+    accent: '#FBBF24',
+    border: 'border-[#FBBF24]/45',
+    badge: 'bg-[#FBBF24]/15 text-[#FDE68A]',
   },
 };
 
@@ -82,11 +109,59 @@ export function ShowcaseKpiStrip({
 }
 
 /**
- * Floating broadcast Year & Horizon Watermark displayed during Atlas Audio Chapter 4 (2022–2030 morph).
+ * Kinetic Floating Stat Pill rendered cleanly inside the top-left Showcase HUD stack
+ * so key spoken figures pop immediately without colliding with the top-right legend.
  */
-export function ShowcaseYearWatermark({ activeCue }: { activeCue: ShowcaseCue }) {
-  if (activeCue.chapterIndex !== 4) return null;
-  const projected = isProjectedYear(activeCue.activeYear);
+export function ShowcaseHeroStatToast({
+  heroStat,
+  cueId,
+}: {
+  heroStat?: DirectorV2HeroStat | null;
+  cueId: string;
+}) {
+  if (!heroStat) return null;
+  const tone = HERO_STAT_TONE[heroStat.tone ?? 'terracotta'];
+
+  return (
+    <motion.div
+      key={`${cueId}-${heroStat.value}`}
+      data-testid="showcase-hero-stat"
+      initial={{ opacity: 0, y: 6, scale: 0.96 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+      className={`pointer-events-none inline-flex max-w-full flex-wrap items-center gap-2 rounded-lg border bg-[#0B0F17]/95 px-3 py-1.5 shadow-xl backdrop-blur-md ${tone.border}`}
+      style={{ borderLeftWidth: 3, borderLeftColor: tone.accent }}
+    >
+      <span className="font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[#94A3B8]">
+        {heroStat.label}
+      </span>
+      <span className="font-mono text-xs font-bold tabular-nums text-[#F8FAFC] sm:text-sm">
+        {heroStat.value}
+      </span>
+      {heroStat.delta && (
+        <span className={`rounded px-1.5 py-0.5 font-mono text-[9.5px] font-semibold tabular-nums ${tone.badge}`}>
+          {heroStat.delta}
+        </span>
+      )}
+    </motion.div>
+  );
+}
+
+/**
+ * Floating broadcast Year & Horizon Watermark displayed during Time-Travel morphing
+ * across both Atlas Audio (Ch 4) and Director's Cut (Babak 02 Time-Travel & Babak 09 Finale).
+ */
+export function ShowcaseYearWatermark({
+  activeYear,
+  primaryMetricId,
+  visible,
+}: {
+  activeYear: number;
+  primaryMetricId: string;
+  visible: boolean;
+}) {
+  if (!visible) return null;
+  const projected = isProjectedYear(activeYear);
 
   return (
     <motion.div
@@ -95,10 +170,10 @@ export function ShowcaseYearWatermark({ activeCue }: { activeCue: ShowcaseCue })
       initial={{ opacity: 0, y: -6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.22, ease: 'easeOut' }}
-      className={`pointer-events-none fixed right-4 top-[148px] z-20 hidden rounded-xl border px-4 py-2.5 text-right shadow-2xl backdrop-blur-md md:block ${
+      className={`pointer-events-none fixed right-4 top-[156px] z-20 hidden rounded-xl border px-4 py-2.5 text-right shadow-2xl backdrop-blur-md md:block ${
         projected
-          ? 'border-[#FBBF24]/50 bg-[#1A1306]/92'
-          : 'border-[#22D3EE]/45 bg-[#0B0F17]/92'
+          ? 'border-[#FBBF24]/50 bg-[#1A1306]/94'
+          : 'border-[#22D3EE]/45 bg-[#0B0F17]/94'
       }`}
     >
       <div
@@ -110,23 +185,60 @@ export function ShowcaseYearWatermark({ activeCue }: { activeCue: ShowcaseCue })
       </div>
       <div className="relative h-10 overflow-hidden">
         <motion.div
-          key={activeCue.activeYear}
-          initial={{ opacity: 0, y: 10 }}
+          key={activeYear}
+          initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.18, ease: 'easeOut' }}
           className={`font-mono text-3xl leading-10 font-bold tabular-nums ${
             projected ? 'text-[#FDE68A]' : 'text-[#F8FAFC]'
           }`}
         >
-          {activeCue.activeYear}
+          {activeYear}
         </motion.div>
       </div>
       <div className="mt-0.5 font-mono text-[9px] text-[#CBD5E1]">
-        {activeCue.primaryMetricId === 'ipm'
+        {primaryMetricId === 'ipm'
           ? 'IPM · Indeks Pembangunan Manusia'
-          : activeCue.primaryMetricId === 'konektivitas'
+          : primaryMetricId === 'konektivitas'
             ? 'Indeks Konektivitas Logistik'
             : 'PDRB per Kapita ADHB'}
+      </div>
+    </motion.div>
+  );
+}
+
+/**
+ * Floating Proof Card during Babak 08 showcasing official BPS WebAPI Sync + Shareable URLs.
+ */
+export function ShowcaseBpsProofCard({ visible }: { visible: boolean }) {
+  if (!visible) return null;
+  return (
+    <motion.div
+      key="bps-proof-card"
+      data-testid="showcase-bps-proof-card"
+      initial={{ opacity: 0, y: 12, scale: 0.97 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, y: 8 }}
+      transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+      className="pointer-events-none mx-auto w-full max-w-lg rounded-2xl border border-[#22D3EE]/45 bg-[#0B0F17]/95 p-4 text-left shadow-[0_20px_60px_rgba(0,0,0,0.72)] backdrop-blur-md"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="inline-flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[#22D3EE]">
+          <Database className="h-3.5 w-3.5" />
+          <span>SINKRONISASI WEBAPI BPS &amp; TAUTAN LANGSUNG</span>
+        </div>
+        <span className="rounded bg-[#34D399]/18 px-2 py-0.5 font-mono text-[9.5px] font-bold text-[#34D399]">
+          DOMAIN 0000 · VERIFIED
+        </span>
+      </div>
+      <p className="mt-2 text-xs leading-relaxed text-[#E2E8F0]">
+        Terhubung ke proxy WebService resmi BPS (2022–2025) lengkap dengan fallback snapshot terkurasi dan URL komparasi/simulasi yang langsung bisa dibagikan.
+      </p>
+      <div className="mt-3 flex items-center gap-2 rounded-lg border border-[#263042] bg-[#141B29] px-3 py-1.5 font-mono text-[10.5px] text-[#67E8F9]">
+        <Link2 className="h-3.5 w-3.5 shrink-0 text-[#E39A67]" />
+        <span className="truncate">
+          /compare?codes=7206,5103,9514
+        </span>
       </div>
     </motion.div>
   );
@@ -192,12 +304,14 @@ export function ShowcaseCenterCards({
   showIntroCard,
   showOutroCard,
   isDirectorsCut,
+  cleanBroadcast = false,
   onReplay,
   onExit,
 }: {
   showIntroCard: boolean;
   showOutroCard: boolean;
   isDirectorsCut: boolean;
+  cleanBroadcast?: boolean;
   onReplay: () => void;
   onExit: () => void;
 }) {
@@ -292,25 +406,31 @@ export function ShowcaseCenterCards({
               </div>
             </div>
 
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-              <button
-                type="button"
-                data-testid="showcase-outro-exit-btn"
-                onClick={onExit}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#22D3EE] px-4 text-xs font-bold text-[#05080F] transition-colors hover:bg-[#67E8F9]"
-              >
-                Mulai Eksplorasi Sendiri
-              </button>
-              <button
-                type="button"
-                data-testid="showcase-outro-replay-btn"
-                onClick={onReplay}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#334155] bg-[#141B29] px-4 text-xs font-semibold text-[#F8FAFC] transition-colors hover:border-[#22D3EE] hover:text-[#22D3EE]"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                Ulangi Showcase
-              </button>
-            </div>
+            {cleanBroadcast ? (
+              <div className="mt-4 border-t border-[#1E293B] pt-3 font-mono text-[10px] uppercase tracking-[0.18em] text-[#94A3B8]">
+                NUSANTARA PULSE 3D · GEOSPATIAL ECONOMIC TELEMETRY · GITHUB.COM/MY-SYSTEM
+              </div>
+            ) : (
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  data-testid="showcase-outro-exit-btn"
+                  onClick={onExit}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#22D3EE] px-4 text-xs font-bold text-[#05080F] transition-colors hover:bg-[#67E8F9]"
+                >
+                  Mulai Eksplorasi Sendiri
+                </button>
+                <button
+                  type="button"
+                  data-testid="showcase-outro-replay-btn"
+                  onClick={onReplay}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#334155] bg-[#141B29] px-4 text-xs font-semibold text-[#F8FAFC] transition-colors hover:border-[#22D3EE] hover:text-[#22D3EE]"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Ulangi Showcase
+                </button>
+              </div>
+            )}
           </motion.div>
         )}
       </AnimatePresence>

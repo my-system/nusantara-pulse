@@ -82,6 +82,51 @@ if (typeof window !== 'undefined') {
   maplibregl.setWorkerUrl(maplibreWorkerUrl);
 }
 
+type PatchedBasemapStyle = ReturnType<typeof patchCartoBasemapStyle>;
+let cachedPatchedBasemapStyle: PatchedBasemapStyle | null = null;
+let basemapPreloadPromise: Promise<PatchedBasemapStyle | null> | null = null;
+
+function cloneBasemapStyle(style: PatchedBasemapStyle): PatchedBasemapStyle {
+  try {
+    return structuredClone(style);
+  } catch {
+    return style;
+  }
+}
+
+export function preloadBasemapStyle(
+  timeoutMs = 5000,
+): Promise<PatchedBasemapStyle | null> {
+  if (cachedPatchedBasemapStyle) {
+    return Promise.resolve(cachedPatchedBasemapStyle);
+  }
+  if (!basemapPreloadPromise) {
+    basemapPreloadPromise = (async () => {
+      const abortController = new AbortController();
+      const timeoutId = window.setTimeout(() => abortController.abort(), timeoutMs);
+      try {
+        const res = await fetch(DARK_VECTOR_BASEMAP_URL, {
+          signal: abortController.signal,
+        });
+        const styleJson = res.ok ? await res.json() : null;
+        if (styleJson && styleJson.version === 8) {
+          cachedPatchedBasemapStyle = patchCartoBasemapStyle(styleJson);
+          return cachedPatchedBasemapStyle;
+        }
+      } catch {
+        // Offline / blocked fallback uses buildLocalDarkStyle()
+      } finally {
+        window.clearTimeout(timeoutId);
+      }
+      if (!cachedPatchedBasemapStyle) {
+        basemapPreloadPromise = null;
+      }
+      return null;
+    })();
+  }
+  return basemapPreloadPromise;
+}
+
 interface CalloutPinItem {
   bpsCode: string;
   label: string;
@@ -294,9 +339,12 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
 
     try {
       const initialCam = useTelemetryStore.getState().cameraViewState;
+      const initialStyle = cachedPatchedBasemapStyle
+        ? cloneBasemapStyle(cachedPatchedBasemapStyle)
+        : buildLocalDarkStyle();
       map = new maplibregl.Map({
         container: containerRef.current,
-        style: buildLocalDarkStyle(),
+        style: initialStyle,
         center: [initialCam.lng, initialCam.lat],
         zoom: initialCam.zoom,
         pitch: initialCam.pitch,
@@ -330,19 +378,13 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
       overlayRef.current = overlay;
 
       // Load real dark cartographic basemap (ASEAN & ocean context) with clean offline fallback
-      const abortController = new AbortController();
-      const timeoutId = window.setTimeout(() => abortController.abort(), 3000);
-      fetch(DARK_VECTOR_BASEMAP_URL, { signal: abortController.signal })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((styleJson) => {
-          window.clearTimeout(timeoutId);
-          if (!isDisposed && map && styleJson && styleJson.version === 8) {
-            map.setStyle(patchCartoBasemapStyle(styleJson));
+      if (!cachedPatchedBasemapStyle) {
+        void preloadBasemapStyle(3000).then((patchedStyle) => {
+          if (!isDisposed && map && patchedStyle) {
+            map.setStyle(cloneBasemapStyle(patchedStyle));
           }
-        })
-        .catch(() => {
-          window.clearTimeout(timeoutId);
         });
+      }
 
       const canvas = map.getCanvas();
       const handleContextLost = (event: Event) => {
@@ -399,8 +441,6 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
 
       return () => {
         isDisposed = true;
-        abortController.abort();
-        window.clearTimeout(timeoutId);
         canvas.removeEventListener('webglcontextlost', handleContextLost);
         canvas.removeEventListener('webglcontextrestored', handleContextRestored);
         canvas.removeEventListener('pointerdown', markGestureStart);
@@ -499,13 +539,19 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
     // Snap cleanly to opening showcase frame immediately on entering Showcase Mode
     applyShowcaseCamera(resolveTargetCamera());
 
+    let lastTickTs = performance.now();
+    let orbitBearingOffset = 0;
+
     const tickShowcaseCamera = (now: number) => {
       if (disposed) return;
+      const dtSec = Math.min(0.08, Math.max(0, (now - lastTickTs) / 1000));
+      lastTickTs = now;
       const map = mapRef.current;
       if (map) {
         if (showcaseRuntime.seekNonce !== lastHandledSeek) {
           lastHandledSeek = showcaseRuntime.seekNonce;
           resumeFromCam = null;
+          orbitBearingOffset = 0;
           applyShowcaseCamera(resolveTargetCamera());
         }
 
@@ -522,9 +568,26 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
           resumeStartMs = now;
         }
 
-        if (showcaseRuntime.isPlaying) {
-          const target = resolveTargetCamera();
-          if (target) {
+        const isFinaleAutoOrbit =
+          showcaseRuntime.mode === 'directors-cut' &&
+          showcaseRuntime.directorOrbitActive &&
+          !useTelemetryStore.getState().showcasePausedByUser;
+
+        if (showcaseRuntime.isPlaying || isFinaleAutoOrbit) {
+          const baseTarget = resolveTargetCamera();
+          if (baseTarget) {
+            let target = baseTarget;
+            if (!showcaseRuntime.isPlaying && isFinaleAutoOrbit) {
+              orbitBearingOffset = (orbitBearingOffset + 2.4 * dtSec) % 360;
+              target = {
+                ...baseTarget,
+                bearing: baseTarget.bearing + orbitBearingOffset,
+                pitch: Math.max(38, Math.min(54, baseTarget.pitch + Math.sin(now / 2600) * 1.4)),
+              };
+            } else {
+              orbitBearingOffset = 0;
+            }
+
             if (resumeFromCam) {
               const progress = Math.min(1, (now - resumeStartMs) / RESUME_BLEND_MS);
               applyShowcaseCamera(blendCameraStates(resumeFromCam, target, progress));

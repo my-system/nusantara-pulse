@@ -113,6 +113,7 @@ function parsePresetFromParams(params: URLSearchParams): {
 
 interface MonolithSliderProps {
   id: string;
+  showcaseId?: string;
   label: string;
   valueLabel: string;
   beforeAfterHint: string;
@@ -129,6 +130,7 @@ interface MonolithSliderProps {
 
 function MonolithSlider({
   id,
+  showcaseId,
   label,
   valueLabel,
   beforeAfterHint,
@@ -150,7 +152,10 @@ function MonolithSlider({
   const fillColor = accent === 'terracotta' ? 'bg-[#B8652B]' : 'bg-[#111111]';
 
   return (
-    <div className="rounded-xl border border-[#ECEAE4] bg-[#FAF9F6] p-3 transition-colors hover:border-[#D6D3CB]">
+    <div
+      data-showcase-id={showcaseId}
+      className="rounded-xl border border-[#ECEAE4] bg-[#FAF9F6] p-3 transition-colors hover:border-[#D6D3CB]"
+    >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <label
@@ -232,6 +237,16 @@ export function SimulatorPage() {
   }, []);
 
   useShowcaseAction((event) => {
+    if (event.type === 'simulator:sweep-chart') {
+      const chart = chartInstanceRef.current;
+      if (!chart || chart.isDisposed()) return;
+      chart.dispatchAction({
+        type: 'showTip',
+        seriesIndex: 1,
+        dataIndex: Math.max(0, Math.min(2, event.dataIndex)),
+      });
+      return;
+    }
     if (event.type !== 'simulator:animate-levers') return;
     if (animRafRef.current !== null) {
       window.cancelAnimationFrame(animRafRef.current);
@@ -727,7 +742,10 @@ export function SimulatorPage() {
         </section>
 
         {/* MAIN 2-COLUMN WORKSPACE */}
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <div
+          data-showcase-id="simulator-workspace-grid"
+          className="grid grid-cols-1 gap-5 lg:grid-cols-12"
+        >
           {/* LEFT: 4 Architectural Policy Levers */}
           <section
             aria-label="Tuas Intervensi Kebijakan"
@@ -790,6 +808,7 @@ export function SimulatorPage() {
               <div className="space-y-2.5">
                 <MonolithSlider
                   id="slider-connectivity"
+                  showcaseId="simulator-slider-conn"
                   label="Investasi Konektivitas & Logistik"
                   valueLabel={`+${levers.connectivityPct}%`}
                   beforeAfterHint={`Indeks ${inputs.baseConn.toFixed(1)} → ${inputs.nextConn.toFixed(1)}`}
@@ -805,6 +824,7 @@ export function SimulatorPage() {
 
                 <MonolithSlider
                   id="slider-infra"
+                  showcaseId="simulator-slider-net"
                   label="Akselerasi Akses Internet & Listrik"
                   valueLabel={`+${levers.infrastructurePct}%`}
                   beforeAfterHint={`Akses ${inputs.baseInfra.toFixed(1)}% → ${inputs.nextInfra.toFixed(1)}%`}
@@ -820,6 +840,7 @@ export function SimulatorPage() {
 
                 <MonolithSlider
                   id="slider-nonmigas"
+                  showcaseId="simulator-slider-nonmigas"
                   label="Diversifikasi Ekonomi Non-Migas & UMKM"
                   valueLabel={`+${levers.nonMigasPct}%`}
                   beforeAfterHint={`Porsi ${inputs.baseNonMigas.toFixed(1)}% → ${inputs.nextNonMigas.toFixed(1)}%`}
@@ -835,6 +856,7 @@ export function SimulatorPage() {
 
                 <MonolithSlider
                   id="slider-disaster"
+                  showcaseId="simulator-slider-disaster"
                   label="Mitigasi Risiko Bencana (IRBI)"
                   valueLabel={`${levers.disasterRiskPct}%`}
                   beforeAfterHint={`Skor IRBI ${inputs.baseDisaster.toFixed(0)} → ${inputs.nextDisaster.toFixed(0)}`}

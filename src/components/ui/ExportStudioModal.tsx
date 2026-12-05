@@ -35,6 +35,7 @@ export function ExportStudioModal({
   defaultRatio = '16:9',
   contentBg = '#FFFFFF',
 }: ExportStudioModalProps) {
+  const isShowcaseMode = useTelemetryStore((s) => s.isShowcaseMode);
   const [aspectRatio, setAspectRatio] = useState<ExportAspectRatio>(defaultRatio);
   const [showWatermark, setShowWatermark] = useState(true);
   const [rendering, setRendering] = useState(false);
@@ -107,16 +108,22 @@ export function ExportStudioModal({
       aria-modal="true"
       aria-labelledby="export-studio-modal-title"
       data-testid="export-studio-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5"
+      className={`fixed inset-0 flex items-center justify-center p-3 sm:p-5 ${
+        isShowcaseMode ? 'z-[60] pb-[108px] pt-[60px]' : 'z-50'
+      }`}
     >
       <button
         type="button"
         aria-label="Tutup Studio Export HD"
         onClick={onClose}
-        className="absolute inset-0 bg-[#111111]/55 backdrop-blur-[2px]"
+        className="absolute inset-0 bg-[#05080F]/68 backdrop-blur-[3px]"
       />
 
-      <div className="relative z-10 flex max-h-[92dvh] w-full max-w-[920px] flex-col overflow-hidden rounded-2xl border border-[#E5E4DF] bg-white text-[#111111] shadow-2xl">
+      <div
+        className={`relative z-10 flex w-full max-w-[920px] flex-col overflow-hidden rounded-2xl border border-[#E5E4DF] bg-white text-[#111111] shadow-2xl ${
+          isShowcaseMode ? 'max-h-[calc(100dvh-172px)]' : 'max-h-[92dvh]'
+        }`}
+      >
         {/* Modal Header */}
         <div className="flex items-center justify-between gap-3 border-b border-[#E5E4DF] px-5 py-4">
           <div className="min-w-0">
@@ -175,6 +182,7 @@ export function ExportStudioModal({
 
                   <button
                     type="button"
+                    data-showcase-id="export-ratio-9x16-btn"
                     onClick={() => setAspectRatio('9:16')}
                     aria-pressed={aspectRatio === '9:16'}
                     className={`flex min-h-[52px] items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors ${

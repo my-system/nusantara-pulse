@@ -20,7 +20,12 @@ import { PROVINCES_DATA } from '../../data/provincesSeed';
 import { REGENCIES_DATA } from '../../data/regenciesSeed';
 import { INDICATORS } from '../../data/indicators';
 import { useTelemetryStore } from '../../store/useTelemetryStore';
-import { prefersReducedMotion, useShowcaseAction, type ShowcaseActionEvent } from '../../utils/showcaseBridge';
+import {
+  matchesMultiTokenQuery,
+  prefersReducedMotion,
+  useShowcaseAction,
+  type ShowcaseActionEvent,
+} from '../../utils/showcaseBridge';
 
 interface CommandPaletteProps {
   open: boolean;
@@ -57,33 +62,13 @@ export function CommandPalette({
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const typewriterTimerRef = useRef<number | null>(null);
+  const pendingTypeQueryRef = useRef<string | null>(null);
 
-  useEffect(() => {
-    if (!open) {
-      if (typewriterTimerRef.current !== null) {
-        window.clearInterval(typewriterTimerRef.current);
-        typewriterTimerRef.current = null;
-      }
-      return;
-    }
-    setQuery('');
-    setActiveIndex(0);
-    const t = window.setTimeout(() => {
-      if (!useTelemetryStore.getState().isShowcaseMode) {
-        inputRef.current?.focus();
-      }
-    }, 20);
-    return () => window.clearTimeout(t);
-  }, [open]);
-
-  // Babak 08 Director's Cut live typewriter demo
-  useShowcaseAction((event: ShowcaseActionEvent) => {
-    if (event.type !== 'shell:palette-type') return;
+  const runTypewriter = (text: string) => {
     if (typewriterTimerRef.current !== null) {
       window.clearInterval(typewriterTimerRef.current);
       typewriterTimerRef.current = null;
     }
-    const text = event.query;
     if (prefersReducedMotion()) {
       setQuery(text);
       return;
@@ -97,8 +82,43 @@ export function CommandPalette({
         window.clearInterval(typewriterTimerRef.current);
         typewriterTimerRef.current = null;
       }
-    }, 65);
-  }, open);
+    }, 55);
+  };
+
+  useEffect(() => {
+    if (!open) {
+      if (typewriterTimerRef.current !== null) {
+        window.clearInterval(typewriterTimerRef.current);
+        typewriterTimerRef.current = null;
+      }
+      return;
+    }
+    if (pendingTypeQueryRef.current !== null) {
+      const qPending = pendingTypeQueryRef.current;
+      pendingTypeQueryRef.current = null;
+      runTypewriter(qPending);
+    } else {
+      setQuery('');
+    }
+    setActiveIndex(0);
+    const t = window.setTimeout(() => {
+      if (!useTelemetryStore.getState().isShowcaseMode) {
+        inputRef.current?.focus();
+      }
+    }, 20);
+    return () => window.clearTimeout(t);
+  }, [open]);
+
+  // Babak 08 Director's Cut live typewriter demo (handles open+type in same tick or direct seek)
+  useShowcaseAction((event: ShowcaseActionEvent) => {
+    if (event.type !== 'shell:palette-type') return;
+    if (!open) {
+      pendingTypeQueryRef.current = event.query;
+      return;
+    }
+    pendingTypeQueryRef.current = null;
+    runTypewriter(event.query);
+  }, open || isShowcaseMode);
 
   const items = useMemo<PaletteItem[]>(() => {
     const q = query.trim().toLowerCase();
@@ -212,31 +232,26 @@ export function CommandPalette({
     ];
 
     const matchedWorkspaces = q
-      ? workspaceItems.filter(
-          (w) =>
-            w.title.toLowerCase().includes(q) ||
-            w.subtitle.toLowerCase().includes(q) ||
-            (w.badge?.toLowerCase().includes(q) ?? false),
+      ? workspaceItems.filter((w) =>
+          matchesMultiTokenQuery(q, [w.title, w.subtitle, w.badge]),
         )
       : workspaceItems;
 
     const matchedActions = q
-      ? quickActions.filter(
-          (a) =>
-            a.title.toLowerCase().includes(q) ||
-            a.subtitle.toLowerCase().includes(q),
-        )
+      ? quickActions.filter((a) => matchesMultiTokenQuery(q, [a.title, a.subtitle]))
       : quickActions;
 
     const allRegions = [...REGENCIES_DATA, ...PROVINCES_DATA];
     const matchedRegions = q
       ? allRegions
-          .filter(
-            (r) =>
-              r.name.toLowerCase().includes(q) ||
-              r.bpsCode.includes(q) ||
-              (r.kemendagriCode?.toLowerCase().includes(q) ?? false) ||
-              r.provinceName.toLowerCase().includes(q),
+          .filter((r) =>
+            matchesMultiTokenQuery(q, [
+              r.name,
+              r.bpsCode,
+              r.kemendagriCode,
+              r.provinceName,
+              r.islandGroup,
+            ]),
           )
           .slice(0, 8)
       : ['7206', '3171', '9409', '9524', '6471', '3578']
@@ -267,11 +282,8 @@ export function CommandPalette({
 
     const matchedIndicators = (
       q
-        ? INDICATORS.filter(
-            (ind) =>
-              ind.label.toLowerCase().includes(q) ||
-              ind.shortLabel.toLowerCase().includes(q) ||
-              ind.id.toLowerCase().includes(q),
+        ? INDICATORS.filter((ind) =>
+            matchesMultiTokenQuery(q, [ind.label, ind.shortLabel, ind.id]),
           )
         : INDICATORS.slice(0, 4)
     ).map<PaletteItem>((ind) => ({
@@ -368,8 +380,8 @@ export function CommandPalette({
       role="dialog"
       aria-modal="true"
       aria-label="Global Command Palette"
-      className={`fixed inset-0 flex items-start justify-center bg-slate-950/75 px-3 pt-[10vh] backdrop-blur-sm ${
-        isShowcaseMode ? 'z-[55]' : 'z-[70]'
+      className={`fixed inset-0 flex items-start justify-center bg-[#05080F]/72 px-3 pt-[8vh] backdrop-blur-sm ${
+        isShowcaseMode ? 'z-[60] pb-[112px]' : 'z-[70]'
       }`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();

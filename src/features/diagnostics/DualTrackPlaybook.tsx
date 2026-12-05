@@ -71,6 +71,7 @@ export function DualTrackPlaybook({ report }: DualTrackPlaybookProps) {
             type="button"
             role="tab"
             id="tab-community"
+            data-showcase-id="dossier-tab-umkm"
             aria-selected={isCommunity}
             aria-controls="panel-playbook"
             onClick={() => setActiveTrack('masyarakat-umkm')}
@@ -88,6 +89,7 @@ export function DualTrackPlaybook({ report }: DualTrackPlaybookProps) {
             type="button"
             role="tab"
             id="tab-government"
+            data-showcase-id="dossier-tab-pemda"
             aria-selected={!isCommunity}
             aria-controls="panel-playbook"
             onClick={() => setActiveTrack('pemda-kebijakan')}

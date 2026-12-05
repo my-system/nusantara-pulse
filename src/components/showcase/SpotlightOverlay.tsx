@@ -15,13 +15,15 @@ interface SpotlightOverlayProps {
   accentHex: string;
   isPlaying: boolean;
   hudHidden: boolean;
+  cleanBroadcast?: boolean;
   onManualTakeover: () => void;
 }
 
 const CALLOUT_MAX_W = 316;
 const CALLOUT_EST_H = 112;
-const SAFE_TOP_MARGIN = 76;
-const SAFE_BOTTOM_MARGIN = 152;
+const SAFE_TOP_MARGIN = 68;
+const SAFE_BOTTOM_MARGIN = 114;
+const CLEAN_SAFE_BOTTOM_MARGIN = 72;
 const SAFE_SIDE_MARGIN = 14;
 
 function computeCalloutPosition(
@@ -29,6 +31,7 @@ function computeCalloutPosition(
   placement: DirectorV2Spotlight['placement'] = 'auto',
   vw: number,
   vh: number,
+  safeBottom: number = SAFE_BOTTOM_MARGIN,
 ): { left: number; top: number } {
   const cardW = Math.min(CALLOUT_MAX_W, vw - SAFE_SIDE_MARGIN * 2);
   const gap = 14;
@@ -37,17 +40,21 @@ function computeCalloutPosition(
   if (vw < 640) {
     return {
       left: Math.max(SAFE_SIDE_MARGIN, (vw - cardW) / 2),
-      top: Math.max(SAFE_TOP_MARGIN, vh - SAFE_BOTTOM_MARGIN - CALLOUT_EST_H - 8),
+      top: Math.max(SAFE_TOP_MARGIN, vh - safeBottom - CALLOUT_EST_H - 8),
     };
   }
 
   const candidates: Array<{ left: number; top: number }> = [];
   const centerX = rect.left + rect.width / 2 - cardW / 2;
   const centerY = rect.top + rect.height / 2 - CALLOUT_EST_H / 2;
+  const wideTargetRightX = Math.round(Math.max(SAFE_SIDE_MARGIN, vw - cardW - 24));
 
   const byDir = {
     bottom: { left: centerX, top: rect.top + rect.height + gap },
-    top: { left: centerX, top: rect.top - CALLOUT_EST_H - gap },
+    top: {
+      left: rect.width > vw * 0.68 ? wideTargetRightX : centerX,
+      top: rect.top - CALLOUT_EST_H - gap,
+    },
     right: { left: rect.left + rect.width + gap, top: centerY },
     left: { left: rect.left - cardW - gap, top: centerY },
   };
@@ -59,7 +66,7 @@ function computeCalloutPosition(
 
   for (const cand of candidates) {
     const fitsX = cand.left >= SAFE_SIDE_MARGIN && cand.left + cardW <= vw - SAFE_SIDE_MARGIN;
-    const fitsY = cand.top >= SAFE_TOP_MARGIN && cand.top + CALLOUT_EST_H <= vh - SAFE_BOTTOM_MARGIN;
+    const fitsY = cand.top >= SAFE_TOP_MARGIN && cand.top + CALLOUT_EST_H <= vh - safeBottom;
     if (fitsX && fitsY) {
       return { left: Math.round(cand.left), top: Math.round(cand.top) };
     }
@@ -68,9 +75,9 @@ function computeCalloutPosition(
   // When target is too tall/wide for any external side, dock cleanly at bottom-right
   // inside the safe zone so card headers (top) and centered subtitles (bottom-center) stay clear
   return {
-    left: Math.round(Math.max(SAFE_SIDE_MARGIN, vw - cardW - 24)),
+    left: wideTargetRightX,
     top: Math.round(
-      Math.max(SAFE_TOP_MARGIN, vh - SAFE_BOTTOM_MARGIN - CALLOUT_EST_H - 12),
+      Math.max(SAFE_TOP_MARGIN, vh - safeBottom - CALLOUT_EST_H - 12),
     ),
   };
 }
@@ -85,6 +92,7 @@ export function SpotlightOverlay({
   accentHex,
   isPlaying,
   hudHidden,
+  cleanBroadcast = false,
   onManualTakeover,
 }: SpotlightOverlayProps) {
   const maskId = useId();
@@ -174,16 +182,24 @@ export function SpotlightOverlay({
     }
 
     measure();
-    // Re-measure after smooth scroll settles
-    const settle1 = window.setTimeout(measure, 180);
-    const settle2 = window.setTimeout(measure, 480);
+    // Continuously track bounding box over 1100ms while smooth scroll & charts settle
+    let trackRafId: number | null = null;
+    const trackStart = performance.now();
+    const trackDuringSettle = (now: number) => {
+      measure();
+      if (now - trackStart < 1100) {
+        trackRafId = window.requestAnimationFrame(trackDuringSettle);
+      } else {
+        trackRafId = null;
+      }
+    };
+    trackRafId = window.requestAnimationFrame(trackDuringSettle);
 
     window.addEventListener('resize', scheduleMeasure, { passive: true });
     window.addEventListener('scroll', scheduleMeasure, { passive: true, capture: true });
 
     return () => {
-      window.clearTimeout(settle1);
-      window.clearTimeout(settle2);
+      if (trackRafId !== null) window.cancelAnimationFrame(trackRafId);
       if (rafId !== null) window.cancelAnimationFrame(rafId);
       resizeObs?.disconnect();
       mutationObs?.disconnect();
@@ -220,49 +236,60 @@ export function SpotlightOverlay({
   }
 
   const reduced = prefersReducedMotion();
-  const calloutPos = computeCalloutPosition(rect, spotlight.placement, viewport.w, viewport.h);
-  const transitionStyle = reduced ? 'none' : 'all 260ms cubic-bezier(0.22, 1, 0.36, 1)';
+  const isFrameOnly = spotlight.mode === 'frame-only';
+  const safeBottom = cleanBroadcast ? CLEAN_SAFE_BOTTOM_MARGIN : SAFE_BOTTOM_MARGIN;
+  const calloutPos = computeCalloutPosition(
+    rect,
+    spotlight.placement,
+    viewport.w,
+    viewport.h,
+    safeBottom,
+  );
+  const transitionStyle = reduced ? 'none' : 'all 180ms cubic-bezier(0.22, 1, 0.36, 1)';
 
   return createPortal(
     <div
       data-testid="showcase-spotlight"
       data-spotlight-target={spotlight.targetId}
+      data-spotlight-mode={isFrameOnly ? 'frame-only' : 'dim'}
       className="pointer-events-none fixed inset-0 z-[52]"
       aria-hidden="true"
     >
-      {/* Subtle dimmed backdrop with crisp SVG <mask> cutout around spotlight target */}
-      <svg
-        width={viewport.w}
-        height={viewport.h}
-        viewBox={`0 0 ${viewport.w} ${viewport.h}`}
-        className="pointer-events-none fixed inset-0 h-full w-full"
-      >
-        <defs>
-          <mask id={maskId}>
-            <rect x="0" y="0" width={viewport.w} height={viewport.h} fill="white" />
-            <rect
-              x={rect.left}
-              y={rect.top}
-              width={rect.width}
-              height={rect.height}
-              rx={14}
-              ry={14}
-              fill="black"
-              style={{ transition: transitionStyle }}
-            />
-          </mask>
-        </defs>
-        <rect
-          x="0"
-          y="0"
+      {/* Dimmed SVG <mask> cutout ONLY when mode !== 'frame-only' so 3D maps & split stages stay 100% bright */}
+      {!isFrameOnly && (
+        <svg
           width={viewport.w}
           height={viewport.h}
-          fill="rgba(5, 8, 15, 0.50)"
-          mask={`url(#${maskId})`}
-        />
-      </svg>
+          viewBox={`0 0 ${viewport.w} ${viewport.h}`}
+          className="pointer-events-none fixed inset-0 h-full w-full"
+        >
+          <defs>
+            <mask id={maskId}>
+              <rect x="0" y="0" width={viewport.w} height={viewport.h} fill="white" />
+              <rect
+                x={rect.left}
+                y={rect.top}
+                width={rect.width}
+                height={rect.height}
+                rx={14}
+                ry={14}
+                fill="black"
+                style={{ transition: transitionStyle }}
+              />
+            </mask>
+          </defs>
+          <rect
+            x="0"
+            y="0"
+            width={viewport.w}
+            height={viewport.h}
+            fill="rgba(5, 8, 15, 0.42)"
+            mask={`url(#${maskId})`}
+          />
+        </svg>
+      )}
 
-      {/* Crisp accent highlight ring framing the cutout */}
+      {/* Crisp accent highlight ring + editorial viewfinder corner ticks */}
       <div
         className="pointer-events-none fixed rounded-[14px]"
         style={{
@@ -271,10 +298,29 @@ export function SpotlightOverlay({
           width: rect.width,
           height: rect.height,
           border: `1.5px solid ${accentHex}`,
-          boxShadow: `0 0 0 1px rgba(248, 250, 252, 0.16), 0 0 28px ${accentHex}44`,
+          boxShadow: isFrameOnly
+            ? `0 0 0 1px rgba(248, 250, 252, 0.25), 0 0 24px ${accentHex}55`
+            : `0 0 0 1px rgba(248, 250, 252, 0.16), 0 0 28px ${accentHex}44`,
           transition: transitionStyle,
         }}
-      />
+      >
+        <span
+          className="absolute -left-[2px] -top-[2px] h-2.5 w-2.5 rounded-tl-[12px] border-l-2 border-t-2"
+          style={{ borderColor: accentHex }}
+        />
+        <span
+          className="absolute -right-[2px] -top-[2px] h-2.5 w-2.5 rounded-tr-[12px] border-r-2 border-t-2"
+          style={{ borderColor: accentHex }}
+        />
+        <span
+          className="absolute -bottom-[2px] -left-[2px] h-2.5 w-2.5 rounded-bl-[12px] border-b-2 border-l-2"
+          style={{ borderColor: accentHex }}
+        />
+        <span
+          className="absolute -bottom-[2px] -right-[2px] h-2.5 w-2.5 rounded-br-[12px] border-b-2 border-r-2"
+          style={{ borderColor: accentHex }}
+        />
+      </div>
 
       {/* Floating viewport-clamped Telemetry Callout Card (explicit dark hex tokens) */}
       <div

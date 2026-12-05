@@ -171,18 +171,18 @@ export function LinkedScatterPlot() {
           name: `${indX.shortLabel} (${indX.unit})`,
           nameLocation: 'middle',
           nameGap: 20,
-          nameTextStyle: { color: '#94A3B8', fontSize: 10 },
+          nameTextStyle: { color: '#3F3F46', fontSize: 10 },
           scale: true,
-          splitLine: { lineStyle: { color: '#1E293B', type: 'dotted' } },
-          axisLabel: { color: '#64748B', fontSize: 10, fontFamily: 'JetBrains Mono' },
+          splitLine: { lineStyle: { color: '#E2E0D8', type: 'dotted' } },
+          axisLabel: { color: '#52525B', fontSize: 10, fontFamily: 'JetBrains Mono' },
         },
         yAxis: {
           type: 'value',
           name: indY.shortLabel,
-          nameTextStyle: { color: '#94A3B8', fontSize: 10 },
+          nameTextStyle: { color: '#3F3F46', fontSize: 10 },
           scale: true,
-          splitLine: { lineStyle: { color: '#1E293B', type: 'dotted' } },
-          axisLabel: { color: '#64748B', fontSize: 10, fontFamily: 'JetBrains Mono' },
+          splitLine: { lineStyle: { color: '#E2E0D8', type: 'dotted' } },
+          axisLabel: { color: '#52525B', fontSize: 10, fontFamily: 'JetBrains Mono' },
         },
         series: [
           ...series,
@@ -192,12 +192,16 @@ export function LinkedScatterPlot() {
             data: regLineData,
             symbol: 'none',
             silent: true,
-            lineStyle: { color: 'rgba(148, 163, 184, 0.45)', width: 1.4 },
+            lineStyle: { color: 'rgba(113, 113, 122, 0.55)', width: 1.5 },
           },
         ],
       },
       true,
     );
+
+    window.requestAnimationFrame(() => {
+      if (!chart.isDisposed()) chart.resize();
+    });
 
     chart.off('mouseover');
     chart.off('mouseout');
@@ -241,6 +245,9 @@ export function LinkedScatterPlot() {
 
     const target = pointLookupRef.current.get(hoveredRegionCode);
     if (target) {
+      if (!chart.isDisposed()) {
+        chart.resize();
+      }
       chart.dispatchAction({
         type: 'highlight',
         seriesIndex: target.seriesIndex,

@@ -186,6 +186,11 @@ export function CityMatcherTab() {
                 key={preset.id}
                 type="button"
                 data-testid={`matcher-preset-${preset.id}`}
+                data-showcase-id={
+                  preset.id === 'remote-worker'
+                    ? 'play-matcher-preset-remote'
+                    : `play-matcher-preset-${preset.id}`
+                }
                 aria-pressed={active}
                 onClick={() => updatePrefs(preset.prefs)}
                 className={`min-h-[72px] rounded-xl border p-3.5 text-left transition-all ${

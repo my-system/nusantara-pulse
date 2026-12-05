@@ -403,6 +403,7 @@ export function RegionDossierPage() {
               </button>
               <button
                 type="button"
+                data-showcase-id="dossier-print-pdf-btn"
                 onClick={() => window.print()}
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3.5 text-xs font-medium text-slate-200 transition-colors hover:border-slate-500"
               >

@@ -25,6 +25,7 @@ import { ShortcutsModal } from '../components/ui/ShortcutsModal';
 import { BpsSyncStatusIndicator } from '../components/ui/BpsSyncStatusIndicator';
 import { ExportStudioModal } from '../components/ui/ExportStudioModal';
 import { useShowcaseAction, type ShowcaseActionEvent } from '../utils/showcaseBridge';
+import { preloadAllShowcaseAssets } from '../utils/showcasePreload';
 import { renderFallbackMapDataUrl, type ExportAspectRatio } from '../utils/studioExport';
 
 const ShowcaseDirector = lazy(() =>
@@ -89,29 +90,32 @@ export function TelemetryAppShell() {
     setZenMode((prev) => !prev);
   }, []);
 
-  // Babak 08 Director's Cut bridge: opens/closes global CommandPalette & ExportStudioModal
+  // Babak 08 Director's Cut bridge: opens/closes global CommandPalette & ExportStudioModal (idempotent for seeks)
   const handleShellShowcaseAction = useCallback((event: ShowcaseActionEvent) => {
-    if (event.type === 'shell:palette-open') {
+    if (event.type === 'shell:palette-open' || event.type === 'shell:palette-type') {
       setShortcutsOpen(false);
       setShowcaseExportOpen(false);
       setPaletteOpen(true);
     } else if (event.type === 'shell:palette-close') {
       setPaletteOpen(false);
-    } else if (event.type === 'shell:export-preview-open') {
+    } else if (
+      event.type === 'shell:export-preview-open' ||
+      event.type === 'shell:export-preview-ratio'
+    ) {
       setPaletteOpen(false);
       setShowcaseExportRatio(event.ratio);
-      setShowcaseExportDataUrl(
-        renderFallbackMapDataUrl({
-          spatialLevel: 'regency',
-          metricId: 'pdrb_per_kapita',
-          year: 2025,
-          colorScaleMode: 'standard',
-          selectedRegionCode: '7206',
-        }),
+      setShowcaseExportDataUrl((prev) =>
+        prev
+          ? prev
+          : renderFallbackMapDataUrl({
+              spatialLevel: 'regency',
+              metricId: 'pdrb_per_kapita',
+              year: 2025,
+              colorScaleMode: 'standard',
+              selectedRegionCode: '7206',
+            }),
       );
       setShowcaseExportOpen(true);
-    } else if (event.type === 'shell:export-preview-ratio') {
-      setShowcaseExportRatio(event.ratio);
     } else if (event.type === 'shell:export-preview-close') {
       setShowcaseExportOpen(false);
     }
@@ -128,6 +132,64 @@ export function TelemetryAppShell() {
   useEffect(() => {
     setMobileMoreOpen(false);
   }, [location.pathname, location.search]);
+
+  // Clean Broadcast Recording Mode (?record=1) & CDP Automation Hook
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get('record') === '1') {
+      void preloadAllShowcaseAssets();
+      const st = useTelemetryStore.getState();
+      if (params.get('autostart') !== '0' && !st.isShowcaseMode) {
+        st.startShowcaseMode('directors-cut', true);
+      } else if (!st.showcaseCleanBroadcast) {
+        st.setShowcaseCleanBroadcast(true);
+      }
+    }
+  }, [location.search]);
+
+  useEffect(() => {
+    const win = window as unknown as {
+      __SHOWCASE_RECORD_API__?: {
+        preloadAll: () => Promise<void>;
+        start: (cleanBroadcast?: boolean) => void;
+        stop: () => void;
+        navigateTo: (path: string) => void;
+        getState: () => {
+          isShowcaseMode: boolean;
+          showcaseCleanBroadcast: boolean;
+          showcaseActiveChapter: number;
+          spatialLevel: string;
+          vizMode: string;
+          selectedRegionCode: string | null;
+          pathname: string;
+        };
+      };
+    };
+    win.__SHOWCASE_RECORD_API__ = {
+      preloadAll: () => preloadAllShowcaseAssets(),
+      start: (cleanBroadcast = true) => {
+        useTelemetryStore.getState().startShowcaseMode('directors-cut', cleanBroadcast);
+      },
+      stop: () => {
+        useTelemetryStore.getState().exitShowcaseMode();
+      },
+      navigateTo: (path: string) => {
+        navigate(path);
+      },
+      getState: () => {
+        const st = useTelemetryStore.getState();
+        return {
+          isShowcaseMode: st.isShowcaseMode,
+          showcaseCleanBroadcast: st.showcaseCleanBroadcast,
+          showcaseActiveChapter: st.showcaseActiveChapter,
+          spatialLevel: st.spatialLevel,
+          vizMode: st.vizMode,
+          selectedRegionCode: st.selectedRegionCode,
+          pathname: window.location.pathname,
+        };
+      },
+    };
+  }, [navigate]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

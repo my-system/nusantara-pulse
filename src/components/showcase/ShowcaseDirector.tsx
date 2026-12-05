@@ -50,10 +50,15 @@ import {
   prefersReducedMotion,
   scrollToShowcaseTarget,
 } from '../../utils/showcaseBridge';
+import { preloadAllShowcaseAssets } from '../../utils/showcasePreload';
 import { SpotlightOverlay } from './SpotlightOverlay';
+import { ShowcaseGhostCursor } from './ShowcaseGhostCursor';
+import { EditorialChapterSlate, type ChapterSlateData } from './EditorialChapterSlate';
 import {
+  ShowcaseBpsProofCard,
   ShowcaseCenterCards,
   ShowcaseCinemaFrame,
+  ShowcaseHeroStatToast,
   ShowcaseKpiStrip,
   ShowcaseSubtitleRibbon,
   ShowcaseYearWatermark,
@@ -81,7 +86,7 @@ function getRoutePathname(routeWithQuery: string): string {
 /**
  * Persistent cross-route Cinema Director mounted at TelemetryAppShell level and portaled to document.body.
  * Supports:
- *  - 'directors-cut': 9-Chapter cross-route Showcase V3 synced to `/assets/showcase-v3-vo.wav` (02:08.5)
+ *  - 'directors-cut': 9-Chapter cross-route Showcase V4 synced to `/assets/showcase-v4-vo.wav` (03:53.14)
  *  - 'atlas-audio':   Classic 6-Chapter Atlas 3D Showcase synced to `/assets/showcase-vo.mp3` (01:28.3)
  */
 export function ShowcaseDirector() {
@@ -90,8 +95,10 @@ export function ShowcaseDirector() {
 
   const isShowcaseMode = useTelemetryStore((s) => s.isShowcaseMode);
   const showcaseMode = useTelemetryStore((s) => s.showcaseMode);
+  const showcaseCleanBroadcast = useTelemetryStore((s) => s.showcaseCleanBroadcast);
   const showcasePausedByUser = useTelemetryStore((s) => s.showcasePausedByUser);
   const selectedRegionCode = useTelemetryStore((s) => s.selectedRegionCode);
+  const storeActiveYear = useTelemetryStore((s) => s.activeYear);
 
   const exitShowcaseMode = useTelemetryStore((s) => s.exitShowcaseMode);
   const setShowcaseMode = useTelemetryStore((s) => s.setShowcaseMode);
@@ -112,7 +119,8 @@ export function ShowcaseDirector() {
   const lastPathRef = useRef<string>('');
   const prefetchedRef = useRef<Set<string>>(new Set());
   const actionTimersRef = useRef<number[]>([]);
-  const veilTimerRef = useRef<number | null>(null);
+  const slateTimerRef = useRef<number | null>(null);
+  const slateNonceRef = useRef<number>(0);
 
   const rafRef = useRef<number | null>(null);
   const currentTimeRef = useRef<number>(0);
@@ -128,7 +136,7 @@ export function ShowcaseDirector() {
   const [showSubtitles, setShowSubtitles] = useState(true);
   const [hudHidden, setHudHidden] = useState(false);
   const [audioBlocked, setAudioBlocked] = useState(false);
-  const [routeVeilVisible, setRouteVeilVisible] = useState(false);
+  const [chapterSlate, setChapterSlate] = useState<ChapterSlateData | null>(null);
 
   const clearPendingActionTimers = useCallback(() => {
     for (const id of actionTimersRef.current) {
@@ -137,16 +145,25 @@ export function ShowcaseDirector() {
     actionTimersRef.current = [];
   }, []);
 
-  const triggerRouteVeil = useCallback(() => {
+  const triggerChapterSlate = useCallback((chapterIndex: number) => {
     if (prefersReducedMotion()) return;
-    if (veilTimerRef.current !== null) {
-      window.clearTimeout(veilTimerRef.current);
+    if (slateTimerRef.current !== null) {
+      window.clearTimeout(slateTimerRef.current);
     }
-    setRouteVeilVisible(true);
-    veilTimerRef.current = window.setTimeout(() => {
-      setRouteVeilVisible(false);
-      veilTimerRef.current = null;
-    }, 220);
+    const ch =
+      DIRECTOR_V2_CHAPTERS.find((c) => c.index === chapterIndex) ?? DIRECTOR_V2_CHAPTERS[0];
+    slateNonceRef.current += 1;
+    setChapterSlate({
+      code: ch.code,
+      title: ch.fullTitle,
+      routeLabel: ch.routeLabel,
+      accentHex: ch.accentHex,
+      nonce: slateNonceRef.current,
+    });
+    slateTimerRef.current = window.setTimeout(() => {
+      setChapterSlate(null);
+      slateTimerRef.current = null;
+    }, 520);
   }, []);
 
   const handleExit = useCallback(() => {
@@ -209,12 +226,12 @@ export function ShowcaseDirector() {
         lastRouteRef.current = cue.route;
         if (pathnameChanged) {
           lastPathRef.current = targetPath;
-          triggerRouteVeil();
+          triggerChapterSlate(cue.chapterIndex);
         }
         navigate(cue.route, { replace: true });
       }
 
-      const dispatchDelayMs = pathnameChanged ? 200 : routeChanged ? 90 : 20;
+      const dispatchDelayMs = pathnameChanged ? 290 : routeChanged ? 100 : 20;
 
       // Scroll to showcase section target after route settles
       if (cue.scrollToTargetId) {
@@ -223,7 +240,7 @@ export function ShowcaseDirector() {
           if (!found) {
             const retryTimer = window.setTimeout(() => {
               scrollToShowcaseTarget(cue.scrollToTargetId!, cue.scrollBlock ?? 'center');
-            }, 260);
+            }, 300);
             actionTimersRef.current.push(retryTimer);
           }
         }, dispatchDelayMs);
@@ -236,7 +253,7 @@ export function ShowcaseDirector() {
           for (const action of cue.actions!) {
             dispatchShowcaseAction(action);
           }
-        }, dispatchDelayMs + 40);
+        }, dispatchDelayMs + 50);
         actionTimersRef.current.push(actTimer);
       }
     },
@@ -249,7 +266,7 @@ export function ShowcaseDirector() {
       applyDirectorMapState,
       setShowcaseActiveChapter,
       clearPendingActionTimers,
-      triggerRouteVeil,
+      triggerChapterSlate,
     ],
   );
 
@@ -269,6 +286,7 @@ export function ShowcaseDirector() {
         showcaseMode,
         dirCam,
         Boolean(dirCue?.orbitActive),
+        Boolean(dirCue?.hideLegend),
       );
       notifyShowcaseSeek(clamped);
 
@@ -440,6 +458,20 @@ export function ShowcaseDirector() {
     [showcaseMode, clearPendingActionTimers, setShowcaseMode],
   );
 
+  // Apply safe-area showcase CSS classes cleanly to document.body
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+    document.body.classList.toggle('showcase-active', isShowcaseMode);
+    document.body.classList.toggle('showcase-clean', isShowcaseMode && showcaseCleanBroadcast);
+    return () => {
+      document.body.classList.remove('showcase-active');
+      document.body.classList.remove('showcase-clean');
+      document.body.classList.remove('showcase-outro');
+      delete document.body.dataset.showcaseTime;
+      delete document.body.dataset.showcaseEnded;
+    };
+  }, [isShowcaseMode, showcaseCleanBroadcast]);
+
   // Initialize showcase playback & audio when entering Showcase Mode or switching mode
   useEffect(() => {
     if (!isShowcaseMode) {
@@ -451,7 +483,7 @@ export function ShowcaseDirector() {
       usingFallbackClockRef.current = false;
       fallbackLastTickRef.current = null;
       setHudHidden(false);
-      setRouteVeilVisible(false);
+      setChapterSlate(null);
       resetShowcaseRuntime();
       if (audioRef.current) {
         audioRef.current.pause();
@@ -459,6 +491,8 @@ export function ShowcaseDirector() {
       }
       return undefined;
     }
+
+    void preloadAllShowcaseAssets();
 
     const nextDur =
       showcaseMode === 'directors-cut' ? DIRECTOR_V2_DURATION_SEC : SHOWCASE_DURATION_SEC;
@@ -473,15 +507,25 @@ export function ShowcaseDirector() {
     setPlaybackRate(1);
     setHudHidden(false);
     setAudioBlocked(false);
+    document.body.dataset.showcaseTime = '0.000';
+    document.body.dataset.showcaseEnded = '0';
 
     const initialDirCam =
       showcaseMode === 'directors-cut' ? interpolateDirectorCamera(0) : null;
-    publishShowcaseFrame(0, true, 1, showcaseMode, initialDirCam, false);
+    publishShowcaseFrame(0, true, 1, showcaseMode, initialDirCam, false, false);
     notifyShowcaseSeek(0);
     syncCueAtTime(0, true);
 
     const audio = audioRef.current;
-    if (audio) {
+    if (showcaseCleanBroadcast) {
+      usingFallbackClockRef.current = true;
+      fallbackLastTickRef.current = performance.now();
+      setAudioBlocked(false);
+      if (audio) {
+        audio.pause();
+        audio.currentTime = 0;
+      }
+    } else if (audio) {
       audio.load();
       audio.currentTime = 0;
       audio.muted = isMuted;
@@ -506,15 +550,15 @@ export function ShowcaseDirector() {
 
     return () => {
       clearPendingActionTimers();
-      if (veilTimerRef.current !== null) {
-        window.clearTimeout(veilTimerRef.current);
+      if (slateTimerRef.current !== null) {
+        window.clearTimeout(slateTimerRef.current);
       }
       resetShowcaseRuntime();
       if (audio) {
         audio.pause();
       }
     };
-  }, [isShowcaseMode, showcaseMode]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isShowcaseMode, showcaseMode, showcaseCleanBroadcast]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Master 60fps clock (audio-synced with seamless rAF fallback)
   useEffect(() => {
@@ -522,13 +566,15 @@ export function ShowcaseDirector() {
       fallbackLastTickRef.current = null;
       if (isShowcaseMode) {
         const dirCam = isDirectorsCut ? interpolateDirectorCamera(currentTimeRef.current) : null;
+        const dirCue = isDirectorsCut ? getActiveDirectorCue(currentTimeRef.current) : null;
         publishShowcaseFrame(
           currentTimeRef.current,
           false,
           playbackRate,
           showcaseMode,
           dirCam,
-          false,
+          Boolean(dirCue?.orbitActive && !showcasePausedByUser),
+          Boolean(dirCue?.hideLegend),
         );
       }
       return undefined;
@@ -553,6 +599,8 @@ export function ShowcaseDirector() {
       }
 
       currentTimeRef.current = nextTime;
+      document.body.dataset.showcaseTime = nextTime.toFixed(3);
+      document.body.dataset.showcaseEnded = nextTime >= duration ? '1' : '0';
       const dirCam = isDirectorsCut ? interpolateDirectorCamera(nextTime) : null;
       const dirCue = isDirectorsCut ? getActiveDirectorCue(nextTime) : null;
       publishShowcaseFrame(
@@ -562,6 +610,7 @@ export function ShowcaseDirector() {
         showcaseMode,
         dirCam,
         Boolean(dirCue?.orbitActive),
+        Boolean(dirCue?.hideLegend),
       );
       syncCueAtTime(nextTime);
 
@@ -576,7 +625,15 @@ export function ShowcaseDirector() {
       }
 
       if (nextTime >= duration) {
-        publishShowcaseFrame(duration, false, playbackRate, showcaseMode, dirCam, false);
+        publishShowcaseFrame(
+          duration,
+          false,
+          playbackRate,
+          showcaseMode,
+          dirCam,
+          Boolean(dirCue?.orbitActive),
+          Boolean(dirCue?.hideLegend),
+        );
         setCurrentTime(duration);
         setIsPlaying(false);
         return;
@@ -725,6 +782,23 @@ export function ShowcaseDirector() {
     : Boolean(atlasCue?.showOutroCard);
   const activeSpotlight =
     isDirectorsCut && !showIntroCard && !showOutroCard ? (directorCue?.spotlight ?? null) : null;
+  const activeCursorCue =
+    isDirectorsCut && !showIntroCard && !showOutroCard ? (directorCue?.cursorTarget ?? null) : null;
+  const activeHeroStat =
+    isDirectorsCut && !showIntroCard && !showOutroCard ? (directorCue?.heroStat ?? null) : null;
+  const showYearWatermark = isDirectorsCut
+    ? Boolean(directorCue?.showYearWatermark)
+    : Boolean(atlasCue && atlasCue.chapterIndex === 4);
+  const watermarkYear = isDirectorsCut
+    ? (directorCue?.mapState?.activeYear ?? storeActiveYear)
+    : (atlasCue?.activeYear ?? 2025);
+  const watermarkMetricId = isDirectorsCut
+    ? (directorCue?.mapState?.primaryMetricId ?? 'pdrb_per_kapita')
+    : (atlasCue?.primaryMetricId ?? 'pdrb_per_kapita');
+
+  if (typeof document !== 'undefined') {
+    document.body.classList.toggle('showcase-outro', Boolean(isDirectorsCut && directorCue?.hideLegend));
+  }
 
   const chapterMarkers = isDirectorsCut
     ? DIRECTOR_V2_CHAPTERS.map((c) => ({
@@ -736,13 +810,23 @@ export function ShowcaseDirector() {
 
   return (
     <>
-      {/* SVG Mask Spotlight Cutout (rendered cleanly below Cinema HUD z-[52]) */}
+      {/* SVG Mask / Frame-Only Spotlight Cutout (rendered cleanly below Cinema HUD z-[52]) */}
       <SpotlightOverlay
         spotlight={activeSpotlight}
         accentHex={accentHex}
         isPlaying={isPlaying}
         hudHidden={hudHidden}
+        cleanBroadcast={showcaseCleanBroadcast}
         onManualTakeover={handleManualTakeover}
+      />
+
+      {/* Animated Virtual Director Cursor + Click Ripples */}
+      <ShowcaseGhostCursor
+        cursorCue={activeCursorCue}
+        cueId={activeCueId}
+        accentHex={accentHex}
+        isPlaying={isPlaying}
+        hudHidden={hudHidden}
       />
 
       {createPortal(
@@ -760,20 +844,24 @@ export function ShowcaseDirector() {
             src={audioUrl}
             preload="none"
             onEnded={() => {
+              const endCue = isDirectorsCut ? getActiveDirectorCue(duration) : null;
               const dirCam = isDirectorsCut ? interpolateDirectorCamera(duration) : null;
-              publishShowcaseFrame(duration, false, playbackRate, showcaseMode, dirCam, false);
+              publishShowcaseFrame(
+                duration,
+                false,
+                playbackRate,
+                showcaseMode,
+                dirCam,
+                Boolean(endCue?.orbitActive),
+                Boolean(endCue?.hideLegend),
+              );
               setCurrentTime(duration);
               setIsPlaying(false);
             }}
           />
 
-          {/* Subtle 220ms Route Transition Veil (cross-route polish) */}
-          {routeVeilVisible && (
-            <div
-              aria-hidden="true"
-              className="pointer-events-none fixed inset-0 z-[75] bg-[#05080F]/65 transition-opacity duration-200"
-            />
-          )}
+          {/* Editorial Typographic Chapter Wipe Slate (cross-route polish) */}
+          <EditorialChapterSlate slate={chapterSlate} />
 
           {/* Clean HUD Recovery Pill when Presenter hides HUD via 'H' */}
           {hudHidden && (
@@ -796,22 +884,22 @@ export function ShowcaseDirector() {
               {/* Top & Bottom subtle cinema gradient scrims */}
               <div
                 aria-hidden="true"
-                className="pointer-events-none fixed inset-x-0 top-0 h-20 bg-gradient-to-b from-[#05080F]/75 to-transparent"
+                className="pointer-events-none fixed inset-x-0 top-0 h-16 bg-gradient-to-b from-[#05080F]/68 to-transparent"
               />
               <div
                 aria-hidden="true"
-                className="pointer-events-none fixed inset-x-0 bottom-0 h-36 bg-gradient-to-t from-[#05080F]/88 via-[#05080F]/45 to-transparent"
+                className="pointer-events-none fixed inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#05080F]/84 via-[#05080F]/38 to-transparent"
               />
 
               {/* TOP BROADCAST HEADER BAR (explicit dark hex tokens — zero .editorial-workspace bleed) */}
               <div
                 data-showcase-chrome="true"
-                className="relative z-20 flex w-full items-start justify-between gap-2 p-2.5 sm:gap-3 sm:p-4"
+                className="relative z-20 flex w-full items-start justify-between gap-2 px-2.5 pt-2 sm:gap-3 sm:px-3.5 sm:pt-3"
               >
-                <div className="min-w-0 flex-1 space-y-2 sm:max-w-[500px]">
+                <div className="min-w-0 flex-1 space-y-1.5 sm:max-w-[440px]">
                   <div
                     data-testid="showcase-scene-badge"
-                    className="pointer-events-auto relative overflow-hidden rounded-xl border border-[#263042] bg-[#0B0F17]/94 px-3 py-2 shadow-2xl backdrop-blur-md"
+                    className="pointer-events-auto relative overflow-hidden rounded-xl border border-[#263042] bg-[#0B0F17]/94 px-3 py-1.5 shadow-2xl backdrop-blur-md"
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
                       {/* 3-bar Audio Equalizer */}
@@ -871,6 +959,9 @@ export function ShowcaseDirector() {
                     </div>
                   </div>
 
+                  {/* Kinetic Hero Stat Callout (spoken numbers pop cleanly without covering visuals) */}
+                  <ShowcaseHeroStatToast heroStat={activeHeroStat} cueId={activeCueId} />
+
                   {/* Scene KPI badges (Babak 02 & Atlas Audio) */}
                   <ShowcaseKpiStrip
                     cueId={activeCueId}
@@ -884,38 +975,39 @@ export function ShowcaseDirector() {
                   <TelemetryProofPill
                     visible={isDirectorsCut && Boolean(directorCue?.showProofPill)}
                   />
-
-                  {/* Pause-then-Explore / Safe Manual Takeover Banner */}
-                  {!isPlaying && currentTime < duration - 0.5 && (
-                    <motion.div
-                      key="pause-explore"
-                      data-testid="showcase-pause-explore"
-                      initial={{ opacity: 0, y: 4 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.18 }}
-                      className="pointer-events-auto inline-flex flex-wrap items-center gap-2 rounded-lg border border-[#FBBF24]/50 bg-[#1C1406]/95 px-3 py-1.5 text-[11px] font-medium text-[#FDE68A] shadow-xl backdrop-blur-md"
-                    >
-                      <span className="h-2 w-2 rounded-full bg-[#FBBF24]" />
-                      <span>
-                        {showcasePausedByUser
-                          ? 'Mode Eksplorasi (Jeda) · Anda memegang kendali halaman'
-                          : selectedRegionCode
-                            ? 'Mode Eksplorasi (Jeda) · Klik Lanjutkan untuk kembali ke narasi'
-                            : 'Jeda — Eksplorasi bebas aktif'}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={handleTogglePlay}
-                        className="ml-1 rounded bg-[#FBBF24] px-2 py-0.5 font-mono text-[10px] font-bold text-[#05080F] hover:bg-[#FCD34D]"
-                      >
-                        Lanjutkan Showcase
-                      </button>
-                    </motion.div>
-                  )}
                 </div>
 
+                {/* Top-Center Pause-then-Explore Banner (docked centered so it never covers page titles or Command Palette) */}
+                {!showcaseCleanBroadcast && !isPlaying && currentTime < duration - 0.5 && (
+                  <motion.div
+                    key="pause-explore"
+                    data-testid="showcase-pause-explore"
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.18 }}
+                    className="pointer-events-auto hidden items-center gap-2 rounded-lg border border-[#FBBF24]/55 bg-[#1C1406]/95 px-3 py-1.5 text-[11px] font-medium text-[#FDE68A] shadow-xl backdrop-blur-md xl:inline-flex"
+                  >
+                    <span className="h-2 w-2 rounded-full bg-[#FBBF24]" />
+                    <span>
+                      {showcasePausedByUser
+                        ? 'Mode Eksplorasi (Jeda)'
+                        : selectedRegionCode
+                          ? 'Mode Eksplorasi (Jeda)'
+                          : 'Jeda — Eksplorasi bebas'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleTogglePlay}
+                      className="ml-0.5 rounded bg-[#FBBF24] px-2 py-0.5 font-mono text-[10px] font-bold text-[#05080F] hover:bg-[#FCD34D]"
+                    >
+                      Lanjutkan
+                    </button>
+                  </motion.div>
+                )}
+
                 {/* Right Controls: Mode Switcher + Audio Unblock + Clean HUD + Exit */}
-                <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+                {!showcaseCleanBroadcast && (
+                  <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
                   {/* Dual-Mode Switcher (Desktop) */}
                   <div
                     role="group"
@@ -999,26 +1091,57 @@ export function ShowcaseDirector() {
                     <span className="hidden min-[420px]:inline sm:hidden">Keluar</span>
                     <span className="hidden sm:inline">Keluar Showcase</span>
                   </button>
-                </div>
+                  </div>
+                )}
               </div>
 
-              {/* Atlas Audio Year Watermark */}
-              {!isDirectorsCut && atlasCue && <ShowcaseYearWatermark activeCue={atlasCue} />}
-
-              {/* Center Cinematic Intro & Outro Cards */}
-              <ShowcaseCenterCards
-                showIntroCard={showIntroCard}
-                showOutroCard={showOutroCard}
-                isDirectorsCut={isDirectorsCut}
-                onReplay={handleReplay}
-                onExit={handleExit}
+              {/* Broadcast Year & Horizon Watermark (Time-Travel 2022–2030 & Finale) */}
+              <ShowcaseYearWatermark
+                visible={showYearWatermark}
+                activeYear={watermarkYear}
+                primaryMetricId={watermarkMetricId}
               />
 
-              {/* BOTTOM SUBTITLE RIBBON + CINEMA CONTROL DOCK */}
+              {/* Center Cinematic Intro / Outro Cards OR Babak 08 BPS WebAPI Card */}
+              {isDirectorsCut && directorCue?.showBpsProofCard ? (
+                <div className="relative z-10 flex flex-1 items-center justify-center px-4">
+                  <ShowcaseBpsProofCard visible />
+                </div>
+              ) : (
+                <ShowcaseCenterCards
+                  showIntroCard={showIntroCard}
+                  showOutroCard={showOutroCard}
+                  isDirectorsCut={isDirectorsCut}
+                  cleanBroadcast={showcaseCleanBroadcast}
+                  onReplay={handleReplay}
+                  onExit={handleExit}
+                />
+              )}
+
+              {/* BOTTOM SUBTITLE RIBBON + SLIM CINEMA CONTROL DOCK */}
               <div
                 data-showcase-chrome="true"
-                className="safe-bottom relative z-20 mx-auto w-full max-w-[980px] space-y-2 px-2.5 pb-2.5 sm:px-3 sm:pb-4"
+                className={`safe-bottom relative z-20 mx-auto w-full max-w-[960px] space-y-1.5 px-2.5 sm:px-3 ${
+                  showcaseCleanBroadcast ? 'pb-4 sm:pb-5' : 'pb-2 sm:pb-3'
+                }`}
               >
+                {/* Compact pause pill for screens narrower than xl */}
+                {!showcaseCleanBroadcast && !isPlaying && currentTime < duration - 0.5 && (
+                  <div className="flex justify-center xl:hidden">
+                    <div className="pointer-events-auto inline-flex items-center gap-2 rounded-lg border border-[#FBBF24]/55 bg-[#1C1406]/95 px-2.5 py-1 text-[10.5px] font-medium text-[#FDE68A] shadow-lg backdrop-blur-md">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#FBBF24]" />
+                      <span>Jeda — Eksplorasi bebas</span>
+                      <button
+                        type="button"
+                        onClick={handleTogglePlay}
+                        className="rounded bg-[#FBBF24] px-2 py-0.5 font-mono text-[10px] font-bold text-[#05080F]"
+                      >
+                        Lanjutkan
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <ShowcaseSubtitleRibbon
                   showSubtitles={showSubtitles}
                   activeSubtitle={activeSubtitle}
@@ -1026,7 +1149,8 @@ export function ShowcaseDirector() {
                   accentHex={accentHex}
                 />
 
-                <div className="pointer-events-auto rounded-xl border border-[#263042] bg-[#0B0F17]/95 px-3 py-2.5 shadow-[0_20px_60px_rgba(0,0,0,0.75)] backdrop-blur-md sm:px-3.5">
+                {!showcaseCleanBroadcast && (
+                <div className="pointer-events-auto rounded-xl border border-[#263042] bg-[#0B0F17]/95 px-3 py-2 shadow-[0_20px_60px_rgba(0,0,0,0.75)] backdrop-blur-md sm:px-3.5">
                   {/* Chapter Quick-Jump Strip */}
                   <div className="mb-2 flex items-center gap-1 overflow-x-auto pb-0.5 sm:justify-between sm:pb-0">
                     {chapterMarkers.map((ch) => {
@@ -1077,7 +1201,7 @@ export function ShowcaseDirector() {
                           step={0.1}
                           value={currentTime}
                           onChange={(e) => handleSeek(Number(e.target.value))}
-                          aria-label="Timeline pemutaran animasi showcase"
+                          aria-label="Timeline pemutaran animasi showcase mobile"
                           aria-valuetext={`${formatTimecode(currentTime)} dari ${formatTimecode(duration)}`}
                           className="relative z-10 h-8 w-full cursor-pointer appearance-none bg-transparent focus-visible:outline-none [&::-moz-range-thumb]:h-4 [&::-moz-range-thumb]:w-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-[#0B0F17] [&::-moz-range-thumb]:bg-[#22D3EE] [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-[#0B0F17] [&::-webkit-slider-thumb]:bg-[#22D3EE]"
                         />
@@ -1141,7 +1265,7 @@ export function ShowcaseDirector() {
                           step={0.1}
                           value={currentTime}
                           onChange={(e) => handleSeek(Number(e.target.value))}
-                          aria-label="Timeline pemutaran animasi showcase"
+                          aria-label="Timeline pemutaran animasi showcase mobile"
                           aria-valuetext={`${formatTimecode(currentTime)} dari ${formatTimecode(duration)}`}
                           className="relative z-10 h-6 w-full cursor-pointer appearance-none bg-transparent focus-visible:outline-none [&::-moz-range-thumb]:h-3.5 [&::-moz-range-thumb]:w-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-[#0B0F17] [&::-moz-range-thumb]:bg-[#22D3EE] [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-[#0B0F17] [&::-webkit-slider-thumb]:bg-[#22D3EE]"
                         />
@@ -1214,6 +1338,7 @@ export function ShowcaseDirector() {
                     </div>
                   </div>
                 </div>
+                )}
               </div>
             </>
           )}

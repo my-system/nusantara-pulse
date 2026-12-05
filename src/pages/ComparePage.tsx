@@ -110,6 +110,19 @@ export function ComparePage() {
   useShowcaseAction((event) => {
     if (event.type === 'compare:set-bar-metric') {
       setBarMetricId(event.metricId);
+    } else if (event.type === 'compare:sweep-radar') {
+      const chart = radarChartRef.current;
+      if (!chart || chart.isDisposed()) return;
+      chart.dispatchAction({
+        type: 'highlight',
+        seriesIndex: 0,
+        dataIndex: event.seriesIndex,
+      });
+      chart.dispatchAction({
+        type: 'showTip',
+        seriesIndex: 0,
+        dataIndex: event.seriesIndex,
+      });
     }
   });
 
@@ -645,6 +658,7 @@ export function ComparePage() {
                 <div className="flex flex-wrap items-center gap-1.5">
                   <select
                     aria-label="Pilih indikator grafik batang"
+                    data-showcase-id="compare-metric-ipm-btn"
                     value={barMetricId}
                     onChange={(e) => setBarMetricId(e.target.value)}
                     className="h-9 max-w-[200px] rounded-lg border border-[#E5E4DF] bg-[#F7F6F3] pl-2.5 pr-6 text-xs font-semibold text-[#111111] transition-colors focus:border-[#111111] focus:bg-white focus:outline-none"

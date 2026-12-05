@@ -18,6 +18,7 @@ import {
 import { useEChartsInstance } from '../../hooks/useEChartsInstance';
 import type { IslandGroup, RegionRecord, SpatialLevel } from '../../types/telemetry';
 import { ExportStudioModal } from '../../components/ui/ExportStudioModal';
+import { useShowcaseAction } from '../../utils/showcaseBridge';
 
 const ISLAND_ORDER: IslandGroup[] = [
   'Jawa',
@@ -83,6 +84,21 @@ function TemporalEChartsCanvas({
     });
     chart.setOption(option, true);
   }, [chartInstanceRef, data, mode, showNationalMedian, okabeIto]);
+
+  useShowcaseAction((event) => {
+    if (event.type !== 'overview:sweep-trend-year') return;
+    const chart = chartInstanceRef.current;
+    if (!chart || chart.isDisposed() || data.years.length === 0) return;
+    const idx = Math.max(0, Math.min(data.years.length - 1, event.yearIndex));
+    window.requestAnimationFrame(() => {
+      if (chart.isDisposed()) return;
+      chart.dispatchAction({
+        type: 'showTip',
+        seriesIndex: 0,
+        dataIndex: idx,
+      });
+    });
+  });
 
   useEffect(() => {
     onRegisterExporter(() => {

@@ -19,6 +19,7 @@ export const createStoryShowcaseSlice: StateCreator<
   isShowcaseMode: false,
   showcaseMode: 'directors-cut',
   showcaseShowDock: false,
+  showcaseCleanBroadcast: false,
   showcasePausedByUser: false,
   showcaseActiveChapter: 1,
 
@@ -89,15 +90,17 @@ export const createStoryShowcaseSlice: StateCreator<
     }
   },
 
-  startShowcaseMode: (mode = 'directors-cut') =>
+  startShowcaseMode: (mode = 'directors-cut', cleanBroadcast = false) =>
     set({
       isShowcaseMode: true,
       showcaseMode: mode,
       showcasePausedByUser: false,
       showcaseActiveChapter: 1,
+      showcaseCleanBroadcast: cleanBroadcast,
       isStoryMode: false,
       isMethodologyOpen: false,
       isSearchOpen: false,
+      colorScaleMode: 'standard',
       activeQuadrantFilter: null,
       activeDistributionBin: null,
       activeLegendTiers: [],
@@ -115,12 +118,15 @@ export const createStoryShowcaseSlice: StateCreator<
       showcaseMode: mode,
       showcasePausedByUser: false,
       showcaseActiveChapter: 1,
+      colorScaleMode: 'standard',
       highlightedCodes: [],
       selectedRegionCode: null,
       hoveredRegionCode: null,
       isAnalyticsLabOpen: false,
       showcaseShowDock: false,
     }),
+
+  setShowcaseCleanBroadcast: (clean) => set({ showcaseCleanBroadcast: clean }),
 
   setShowcasePausedByUser: (paused) => set({ showcasePausedByUser: paused }),
 
@@ -130,6 +136,7 @@ export const createStoryShowcaseSlice: StateCreator<
     set((state) => ({
       isShowcaseMode: false,
       showcaseShowDock: false,
+      showcaseCleanBroadcast: false,
       showcasePausedByUser: false,
       showcaseActiveChapter: 1,
       isSearchOpen: false,
@@ -145,6 +152,7 @@ export const createStoryShowcaseSlice: StateCreator<
       hoveredBivariateCell: null,
       spatialLevel: 'province',
       vizMode: 'extrusion',
+      colorScaleMode: 'standard',
       activeYear: 2025,
       timelineHorizon: 'historical',
       primaryMetricId: 'pdrb_per_kapita',
@@ -187,6 +195,7 @@ export const createStoryShowcaseSlice: StateCreator<
       return {
         spatialLevel: patch.spatialLevel ?? state.spatialLevel,
         vizMode: patch.vizMode ?? state.vizMode,
+        colorScaleMode: patch.colorScaleMode ?? state.colorScaleMode,
         activeYear: clampedYear,
         timelineHorizon: getYearHorizon(clampedYear),
         primaryMetricId: patch.primaryMetricId ?? state.primaryMetricId,

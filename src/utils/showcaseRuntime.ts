@@ -17,6 +17,7 @@ export interface ShowcaseRuntimeState {
   resumeNonce: number;
   directorCamera: CameraViewState | null;
   directorOrbitActive: boolean;
+  hideLegend: boolean;
 }
 
 export const showcaseRuntime: ShowcaseRuntimeState = {
@@ -29,6 +30,7 @@ export const showcaseRuntime: ShowcaseRuntimeState = {
   resumeNonce: 0,
   directorCamera: null,
   directorOrbitActive: false,
+  hideLegend: false,
 };
 
 export function resetShowcaseRuntime(): void {
@@ -38,6 +40,7 @@ export function resetShowcaseRuntime(): void {
   showcaseRuntime.playbackRate = 1;
   showcaseRuntime.directorCamera = null;
   showcaseRuntime.directorOrbitActive = false;
+  showcaseRuntime.hideLegend = false;
 }
 
 export function publishShowcaseFrame(
@@ -47,6 +50,7 @@ export function publishShowcaseFrame(
   mode: ShowcaseRuntimeMode = 'atlas-audio',
   directorCamera: CameraViewState | null = null,
   directorOrbitActive = false,
+  hideLegend = false,
 ): void {
   showcaseRuntime.active = true;
   showcaseRuntime.mode = mode;
@@ -55,6 +59,7 @@ export function publishShowcaseFrame(
   showcaseRuntime.playbackRate = playbackRate;
   showcaseRuntime.directorCamera = directorCamera;
   showcaseRuntime.directorOrbitActive = directorOrbitActive;
+  showcaseRuntime.hideLegend = hideLegend;
 }
 
 export function notifyShowcaseSeek(timeSec: number): void {

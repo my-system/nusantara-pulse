@@ -158,7 +158,7 @@ export function InteractiveMapLegend() {
         aria-label="Legenda Aktif Presentasi"
         data-testid="showcase-compact-legend"
         data-showcase-id="explorer-bivariate-legend"
-        className="hud-panel pointer-events-none fixed right-3 top-[68px] z-20 hidden w-[244px] rounded-xl p-2.5 shadow-2xl sm:block"
+        className="hud-panel pointer-events-none fixed right-3 top-[62px] z-20 hidden w-[244px] rounded-xl border border-[#D4D1C9] bg-white/95 p-2.5 text-[#111111] shadow-2xl transition-opacity duration-300 sm:block"
       >
         <div className="mb-1.5 flex items-center justify-between gap-2">
           <span className="truncate font-mono text-[10px] font-bold uppercase tracking-wider text-[#B8652B]">
@@ -206,11 +206,11 @@ export function InteractiveMapLegend() {
               <span>{formatMetricValue(primaryStats.max, primaryInd)}</span>
             </div>
             {isFlow && (
-              <div className="flex flex-wrap gap-1.5 border-t border-slate-800/80 pt-1.5">
+              <div className="flex flex-wrap gap-1.5 border-t border-[#E5E4DF] pt-1.5">
                 {FLOW_CORRIDOR_KEYS.map((c) => (
                   <span
                     key={c.id}
-                    className="inline-flex items-center gap-1 font-mono text-[9px] text-slate-300"
+                    className="inline-flex items-center gap-1 font-mono text-[9px] font-medium text-[#3F3F46]"
                   >
                     <span
                       className="h-1.5 w-2.5 rounded-full"

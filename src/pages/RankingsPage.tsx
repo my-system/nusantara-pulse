@@ -129,6 +129,15 @@ export function RankingsPage() {
   const [mobileVisibleCount, setMobileVisibleCount] = useState(30);
 
   const tableScrollRef = useRef<HTMLDivElement | null>(null);
+  const scrollAnimRafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (scrollAnimRafRef.current !== null) {
+        window.cancelAnimationFrame(scrollAnimRafRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const paramArch = searchParams.get('archetype');
@@ -155,10 +164,34 @@ export function RankingsPage() {
     if (event.type === 'rankings:set-archetype') {
       handleArchetypeChange(event.archetype);
     } else if (event.type === 'rankings:scroll-top') {
-      tableScrollRef.current?.scrollTo({
-        top: event.topPx,
-        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
-      });
+      const container = tableScrollRef.current;
+      if (!container) return;
+      if (scrollAnimRafRef.current !== null) {
+        window.cancelAnimationFrame(scrollAnimRafRef.current);
+        scrollAnimRafRef.current = null;
+      }
+      if (prefersReducedMotion() || !event.durationMs || event.durationMs <= 80) {
+        container.scrollTo({
+          top: event.topPx,
+          behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+        });
+        return;
+      }
+      const startTop = container.scrollTop;
+      const targetTop = event.topPx;
+      const startMs = performance.now();
+      const dur = event.durationMs;
+      const step = (now: number) => {
+        const p = Math.min(1, (now - startMs) / dur);
+        const eased = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+        container.scrollTop = startTop + (targetTop - startTop) * eased;
+        if (p < 1) {
+          scrollAnimRafRef.current = window.requestAnimationFrame(step);
+        } else {
+          scrollAnimRafRef.current = null;
+        }
+      };
+      scrollAnimRafRef.current = window.requestAnimationFrame(step);
     }
   });
 
@@ -440,6 +473,7 @@ export function RankingsPage() {
             <button
               type="button"
               data-testid="export-csv-btn"
+              data-showcase-id="rankings-export-csv-btn"
               onClick={handleExportCsv}
               className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/12 px-4 text-xs font-semibold text-emerald-200 transition-colors hover:bg-emerald-500/20"
             >
@@ -480,6 +514,7 @@ export function RankingsPage() {
             <select
               aria-label="Filter Arketipe Masalah"
               data-testid="archetype-filter-select"
+              data-showcase-id="rankings-chip-extractive"
               value={archetypeFilter}
               onChange={(e) => handleArchetypeChange(e.target.value as ArchetypeFilter)}
               className="h-11 rounded-xl border border-slate-700/80 bg-slate-950/80 px-3 text-xs font-medium text-slate-200 focus:border-cyan-500 focus:outline-none lg:col-span-3"

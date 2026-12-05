@@ -98,6 +98,7 @@ export interface StoryShowcaseSlice {
   isShowcaseMode: boolean;
   showcaseMode: ShowcaseMode;
   showcaseShowDock: boolean;
+  showcaseCleanBroadcast: boolean;
   showcasePausedByUser: boolean;
   showcaseActiveChapter: number;
 
@@ -106,8 +107,9 @@ export interface StoryShowcaseSlice {
   goToStoryStep: (index: number) => void;
   nextStoryStep: () => void;
   prevStoryStep: () => void;
-  startShowcaseMode: (mode?: ShowcaseMode) => void;
+  startShowcaseMode: (mode?: ShowcaseMode, cleanBroadcast?: boolean) => void;
   setShowcaseMode: (mode: ShowcaseMode) => void;
+  setShowcaseCleanBroadcast: (clean: boolean) => void;
   setShowcasePausedByUser: (paused: boolean) => void;
   setShowcaseActiveChapter: (chapter: number) => void;
   exitShowcaseMode: () => void;

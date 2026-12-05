@@ -201,12 +201,12 @@ export function TebakNusantaraTab() {
   const handleGuessRef = useRef(handleGuess);
   handleGuessRef.current = handleGuess;
 
-  useShowcaseAction((event) => {
-    if (event.type === 'quiz:load-demo-round') {
-      const regionA = REGENCIES_DATA.find((r) => r.bpsCode === event.codeA);
-      const regionB = REGENCIES_DATA.find((r) => r.bpsCode === event.codeB);
-      const category = QUIZ_CATEGORY_MAP[event.categoryId];
-      if (!regionA || !regionB || !category) return;
+  const buildDemoQuizRound = useCallback(
+    (codeA: string, codeB: string, categoryId: 'ipm' | 'pdrb'): QuizRound | null => {
+      const regionA = REGENCIES_DATA.find((r) => r.bpsCode === codeA);
+      const regionB = REGENCIES_DATA.find((r) => r.bpsCode === codeB);
+      const category = QUIZ_CATEGORY_MAP[categoryId];
+      if (!regionA || !regionB || !category) return null;
 
       const valueA = getMetricValue(regionA, category.metricId, BASELINE_HISTORICAL_YEAR);
       const valueB = getMetricValue(regionB, category.metricId, BASELINE_HISTORICAL_YEAR);
@@ -227,7 +227,7 @@ export function TebakNusantaraTab() {
       const loVal = Math.min(valueA, valueB);
       const diffAbs = hiVal - loVal;
 
-      const demoRound: QuizRound = {
+      return {
         roundNumber: 1,
         pairKey: buildCanonicalPairKey(regionA.bpsCode, regionB.bpsCode, category.id),
         category,
@@ -240,6 +240,14 @@ export function TebakNusantaraTab() {
         relativeDiffPct,
         funFact: `${higher.name} mencatat ${category.shortLabel} ${formatQuizMetric(hiVal, category)}, unggul ${diffAbs.toFixed(2).replace('.', ',')} ${category.unit} dibanding ${lower.name} (${formatQuizMetric(loVal, category)}).`,
       };
+    },
+    [],
+  );
+
+  useShowcaseAction((event) => {
+    if (event.type === 'quiz:load-demo-round') {
+      const demoRound = buildDemoQuizRound(event.codeA, event.codeB, event.categoryId);
+      if (!demoRound) return;
 
       highlightRoundRef.current = demoRound;
       setMode('endless');
@@ -250,6 +258,19 @@ export function TebakNusantaraTab() {
       setPhase('guessing');
     } else if (event.type === 'quiz:trigger-guess') {
       handleGuessRef.current(event.direction);
+    } else if (event.type === 'quiz:reveal-demo-round') {
+      const demoRound = buildDemoQuizRound(event.codeA, event.codeB, event.categoryId);
+      if (!demoRound) return;
+
+      const isCorrect = evaluateQuizDirectionGuess(demoRound, event.direction);
+      highlightRoundRef.current = demoRound;
+      setMode('endless');
+      setRoundNumber(1);
+      setCurrentRound(demoRound);
+      setLastGuessCorrect(isCorrect);
+      setScore(isCorrect ? 1 : 0);
+      setStreak(isCorrect ? 1 : 0);
+      setPhase('revealed');
     }
   });
 
@@ -509,6 +530,7 @@ export function TebakNusantaraTab() {
                     <button
                       type="button"
                       data-testid="quiz-guess-higher-btn"
+                      data-showcase-id="play-quiz-btn-higher"
                       onClick={() => handleGuess('higher')}
                       className="flex min-h-[54px] flex-col items-center justify-center rounded-xl bg-[#111111] px-3 py-2 text-white transition-colors hover:bg-[#27272A]"
                     >
