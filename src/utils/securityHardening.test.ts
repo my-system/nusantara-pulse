@@ -20,6 +20,7 @@ test('buildSecurityHeaders enforces strict headers in production HTTPS vs local 
   assert.ok(prodHttps['Permissions-Policy']?.includes('camera=()'));
   assert.ok(prodHttps['Strict-Transport-Security']?.includes('max-age=63072000'));
   assert.ok(prodHttps['Content-Security-Policy']?.includes("script-src 'self'"));
+  assert.ok(prodHttps['Content-Security-Policy']?.includes('https://s3.amazonaws.com'));
   assert.ok(prodHttps['Content-Security-Policy']?.includes('upgrade-insecure-requests'));
   assert.ok(!prodHttps['Content-Security-Policy']?.includes('unsafe-eval'));
 

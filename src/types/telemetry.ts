@@ -6,6 +6,10 @@ export type DataLayerHorizon = 'historical' | 'projected';
 
 export type ColorScaleMode = 'standard' | 'diverging' | 'colorblind';
 
+export type MapSurfaceMode = 'auto' | 'terrain' | 'minimal';
+
+export type GeographicLodTier = 'macro' | 'regional' | 'local' | 'micro';
+
 export type IslandGroup =
   | 'Sumatera'
   | 'Jawa'

@@ -43,6 +43,16 @@ import {
   type AtlasLabel,
   type StrategicHubMarker,
 } from '../../utils/geoVisuals';
+import {
+  buildDrapedGeoJson,
+  computeGeographicLodBlend,
+  filterScopeRegencyGeo,
+} from '../../utils/geographicLod';
+import {
+  getExtrusionTransitionConfig,
+  planMapCameraTransition,
+  zoomStepEasing,
+} from '../../utils/mapMotionEasing';
 import { computeActiveRegionFilterSets } from '../../utils/regionFilterSets';
 import {
   IDLE_AUTO_ROTATE_DELAY_MS,
@@ -58,18 +68,28 @@ import {
   type ArcPhotonSample,
 } from '../../utils/showcaseDirectorMath';
 import { showcaseRuntime } from '../../utils/showcaseRuntime';
-import type { CameraViewState, ConnectivityArc } from '../../types/telemetry';
+import type {
+  CameraViewState,
+  ConnectivityArc,
+  MapSurfaceMode,
+  RegionRecord,
+} from '../../types/telemetry';
 import { MapTooltip, type HoverTooltipData } from './MapTooltip';
 import { MapZoomToolbar } from './MapZoomToolbar';
 import { WebGLFallback } from './WebGLFallback';
 import { WebGLRecoveryModal } from './WebGLRecoveryModal';
 import {
   DARK_VECTOR_BASEMAP_URL,
+  DRAPED_BEFORE_LAYER_ID,
+  GEOGRAPHIC_BASEMAP_URL,
   GRATICULE_LINES,
+  HILLSHADE_LAYER_ID,
   STUDIO_LIGHTING_EFFECT,
+  TERRARIUM_DEM_SOURCE_ID,
   buildLocalDarkStyle,
   detectWebGL2Support,
   patchCartoBasemapStyle,
+  patchGeographicBasemapStyle,
   type GraticuleLine,
 } from './mapStyleConfig';
 import {
@@ -82,9 +102,26 @@ if (typeof window !== 'undefined') {
   maplibregl.setWorkerUrl(maplibreWorkerUrl);
 }
 
-type PatchedBasemapStyle = ReturnType<typeof patchCartoBasemapStyle>;
-let cachedPatchedBasemapStyle: PatchedBasemapStyle | null = null;
-let basemapPreloadPromise: Promise<PatchedBasemapStyle | null> | null = null;
+const DRAPED_PRIMARY_SOURCE_ID = 'nusantara-draped-regions';
+const DRAPED_PRIMARY_FILL_ID = 'nusantara-draped-regions-fill';
+const DRAPED_PRIMARY_LINE_ID = 'nusantara-draped-regions-line';
+const DRAPED_PRIMARY_SELECTED_ID = 'nusantara-draped-regions-selected';
+
+const DRAPED_REGENCY_SOURCE_ID = 'nusantara-draped-auto-regencies';
+const DRAPED_REGENCY_FILL_ID = 'nusantara-draped-auto-regencies-fill';
+const DRAPED_REGENCY_LINE_ID = 'nusantara-draped-auto-regencies-line';
+
+const EMPTY_FEATURE_COLLECTION: GeoJSON.FeatureCollection = {
+  type: 'FeatureCollection',
+  features: [],
+};
+
+type PatchedBasemapStyle = maplibregl.StyleSpecification;
+
+const cachedBasemapStyles: Partial<Record<MapSurfaceMode, PatchedBasemapStyle>> = {};
+const basemapPreloadPromises: Partial<
+  Record<MapSurfaceMode, Promise<PatchedBasemapStyle | null>>
+> = {};
 
 function cloneBasemapStyle(style: PatchedBasemapStyle): PatchedBasemapStyle {
   try {
@@ -96,35 +133,66 @@ function cloneBasemapStyle(style: PatchedBasemapStyle): PatchedBasemapStyle {
 
 export function preloadBasemapStyle(
   timeoutMs = 5000,
+  mode: MapSurfaceMode = 'auto',
 ): Promise<PatchedBasemapStyle | null> {
-  if (cachedPatchedBasemapStyle) {
-    return Promise.resolve(cachedPatchedBasemapStyle);
+  const existing = cachedBasemapStyles[mode];
+  if (existing) {
+    return Promise.resolve(existing);
   }
-  if (!basemapPreloadPromise) {
-    basemapPreloadPromise = (async () => {
-      const abortController = new AbortController();
-      const timeoutId = window.setTimeout(() => abortController.abort(), timeoutMs);
-      try {
-        const res = await fetch(DARK_VECTOR_BASEMAP_URL, {
-          signal: abortController.signal,
-        });
-        const styleJson = res.ok ? await res.json() : null;
-        if (styleJson && styleJson.version === 8) {
-          cachedPatchedBasemapStyle = patchCartoBasemapStyle(styleJson);
-          return cachedPatchedBasemapStyle;
-        }
-      } catch {
-        // Offline / blocked fallback uses buildLocalDarkStyle()
-      } finally {
-        window.clearTimeout(timeoutId);
-      }
-      if (!cachedPatchedBasemapStyle) {
-        basemapPreloadPromise = null;
-      }
-      return null;
-    })();
+  const inflight = basemapPreloadPromises[mode];
+  if (inflight) {
+    return inflight;
   }
-  return basemapPreloadPromise;
+
+  const url =
+    mode === 'minimal' ? DARK_VECTOR_BASEMAP_URL : GEOGRAPHIC_BASEMAP_URL;
+
+  const promise = (async () => {
+    const abortController = new AbortController();
+    const timeoutId = window.setTimeout(() => abortController.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, {
+        signal: abortController.signal,
+      });
+      const styleJson = res.ok ? await res.json() : null;
+      if (styleJson && styleJson.version === 8) {
+        const patched =
+          mode === 'minimal'
+            ? patchCartoBasemapStyle(styleJson)
+            : patchGeographicBasemapStyle(styleJson, mode);
+        cachedBasemapStyles[mode] = patched;
+        return patched;
+      }
+    } catch {
+      // Offline / blocked fallback uses buildLocalDarkStyle()
+    } finally {
+      window.clearTimeout(timeoutId);
+    }
+    if (!cachedBasemapStyles[mode]) {
+      delete basemapPreloadPromises[mode];
+    }
+    return null;
+  })();
+
+  basemapPreloadPromises[mode] = promise;
+  return promise;
+}
+
+function findBeforeLayerId(
+  map: maplibregl.Map,
+  preferredId: string,
+): string | undefined {
+  if (map.getLayer(preferredId)) {
+    return preferredId;
+  }
+  const styleLayers = map.getStyle()?.layers ?? [];
+  const firstSymbol = styleLayers.find((l) => l.type === 'symbol');
+  return firstSymbol?.id;
+}
+
+function findFirstSymbolLayerId(map: maplibregl.Map): string | undefined {
+  const styleLayers = map.getStyle()?.layers ?? [];
+  return styleLayers.find((l) => l.type === 'symbol')?.id;
 }
 
 interface CalloutPinItem {
@@ -144,12 +212,19 @@ function shortenCalloutName(name: string): string {
 
 interface MapCanvas3DProps {
   onRegisterCapture?: (captureFn: () => string) => void;
+  customCorridorArc?: ConnectivityArc | null;
 }
 
-export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
+export function MapCanvas3D({
+  onRegisterCapture,
+  customCorridorArc = null,
+}: MapCanvas3DProps = {}) {
   const spatialLevel = useTelemetryStore((s) => s.spatialLevel);
   const vizMode = useTelemetryStore((s) => s.vizMode);
   const colorScaleMode = useTelemetryStore((s) => s.colorScaleMode);
+  const mapSurfaceMode = useTelemetryStore((s) => s.mapSurfaceMode);
+  const autoRevealRegencies = useTelemetryStore((s) => s.autoRevealRegencies);
+  const focusedIslandGroup = useTelemetryStore((s) => s.focusedIslandGroup);
   const activeYear = useTelemetryStore((s) => s.activeYear);
   const primaryMetricId = useTelemetryStore((s) => s.primaryMetricId);
   const secondaryMetricId = useTelemetryStore((s) => s.secondaryMetricId);
@@ -178,6 +253,7 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
 
   const selectRegion = useTelemetryStore((s) => s.selectRegion);
   const setHoveredRegion = useTelemetryStore((s) => s.setHoveredRegion);
+  const setMapSurfaceMode = useTelemetryStore((s) => s.setMapSurfaceMode);
   const resetCamera = useTelemetryStore((s) => s.resetCamera);
   const togglePitch3D = useTelemetryStore((s) => s.togglePitch3D);
   const syncCameraFromMap = useTelemetryStore((s) => s.syncCameraFromMap);
@@ -188,12 +264,20 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
   const [contextLost, setContextLost] = useState(false);
   const [mapInitError, setMapInitError] = useState<string | null>(null);
   const [mapInstanceKey, setMapInstanceKey] = useState(0);
+  const [styleEpoch, setStyleEpoch] = useState(0);
   const [showAtlasLabels, setShowAtlasLabels] = useState(true);
   const [isAutoRotating, setIsAutoRotating] = useState(false);
   const [tooltip, setTooltip] = useState<HoverTooltipData | null>(null);
+  const [liveZoom, setLiveZoom] = useState<number>(() => cameraViewState.zoom);
+  const [liveCenter, setLiveCenter] = useState<[number, number]>(() => [
+    cameraViewState.lng,
+    cameraViewState.lat,
+  ]);
   const [geoData, setGeoData] = useState<RegionFeatureCollection>(() =>
     getImmediateGeo(spatialLevel),
   );
+  const [autoRegencyGeo, setAutoRegencyGeo] =
+    useState<RegionFeatureCollection | null>(null);
 
   // Filtered geometry for 3D extrusion so offshore micro-islets stay crisp & flat on the coastal glow layer
   const extrusionGeoData = useMemo(
@@ -204,7 +288,13 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const overlayRef = useRef<MapboxOverlay | null>(null);
+  const appliedStyleModeRef = useRef<MapSurfaceMode | 'local'>('local');
   const lastHoveredCodeRef = useRef<string | null>(null);
+  const lastLiveZoomRef = useRef<number>(cameraViewState.zoom);
+  const lastLiveCenterRef = useRef<[number, number]>([
+    cameraViewState.lng,
+    cameraViewState.lat,
+  ]);
 
   // Refs for 60 FPS zero-rerender idle orbital camera loop
   const isOrbitFrameRef = useRef(false);
@@ -236,6 +326,19 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
     selectedRegionCode,
   };
 
+  // Smooth Semantic Geographic LOD blend across 4 zoom tiers (macro -> regional -> local -> micro)
+  const geoLod = useMemo(
+    () => computeGeographicLodBlend(liveZoom, mapSurfaceMode),
+    [liveZoom, mapSurfaceMode],
+  );
+
+  // Determine whether Auto-Reveal Kab/Kota boundaries should render beneath rivers/roads in province mode
+  const shouldAutoRevealRegencies =
+    spatialLevel === 'province' &&
+    autoRevealRegencies &&
+    geoLod.isGeographicActive &&
+    geoLod.shouldRevealRegencies;
+
   // Load real high-precision BIG/Kemendagri GeoJSON (38 provinces / 514 regencies)
   useEffect(() => {
     let active = true;
@@ -247,10 +350,31 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
     };
   }, [spatialLevel]);
 
+  // Lazily load 514 Kab/Kota GeoJSON when Auto-Reveal activates at zoom >= 5.5
+  useEffect(() => {
+    if (!shouldAutoRevealRegencies || autoRegencyGeo) return;
+    let active = true;
+    void loadIndonesiaGeo('regency').then((loaded) => {
+      if (active) setAutoRegencyGeo(loaded);
+    });
+    return () => {
+      active = false;
+    };
+  }, [shouldAutoRevealRegencies, autoRegencyGeo]);
+
   const records = useMemo(() => getRecordsByLevel(spatialLevel), [spatialLevel]);
   const recordMap = useMemo(
     () => new Map(records.map((r) => [r.bpsCode, r])),
     [records],
+  );
+
+  const regencyRecords = useMemo(
+    () => (shouldAutoRevealRegencies ? getRecordsByLevel('regency') : []),
+    [shouldAutoRevealRegencies],
+  );
+  const regencyRecordMap = useMemo(
+    () => new Map(regencyRecords.map((r) => [r.bpsCode, r])),
+    [regencyRecords],
   );
 
   const primaryIndicator = getIndicator(primaryMetricId);
@@ -263,6 +387,21 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
   const secondaryStats = useMemo(
     () => computeRegionStats(records, secondaryMetricId, activeYear),
     [records, secondaryMetricId, activeYear],
+  );
+
+  const regencyPrimaryStats = useMemo(
+    () =>
+      shouldAutoRevealRegencies
+        ? computeRegionStats(regencyRecords, primaryMetricId, activeYear)
+        : primaryStats,
+    [shouldAutoRevealRegencies, regencyRecords, primaryMetricId, activeYear, primaryStats],
+  );
+  const regencySecondaryStats = useMemo(
+    () =>
+      shouldAutoRevealRegencies
+        ? computeRegionStats(regencyRecords, secondaryMetricId, activeYear)
+        : secondaryStats,
+    [shouldAutoRevealRegencies, regencyRecords, secondaryMetricId, activeYear, secondaryStats],
   );
 
   const highlightSet = useMemo(
@@ -316,9 +455,12 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
 
   const visibleArcs = useMemo(() => {
     if (vizMode !== 'flow') return [];
-    if (arcCategoryFilter === 'all') return CONNECTIVITY_ARCS;
-    return CONNECTIVITY_ARCS.filter((a) => a.category === arcCategoryFilter);
-  }, [vizMode, arcCategoryFilter]);
+    const baseArcs =
+      arcCategoryFilter === 'all'
+        ? CONNECTIVITY_ARCS
+        : CONNECTIVITY_ARCS.filter((a) => a.category === arcCategoryFilter);
+    return customCorridorArc ? [customCorridorArc, ...baseArcs] : baseArcs;
+  }, [vizMode, arcCategoryFilter, customCorridorArc]);
 
   const hubCodesSet = useMemo(() => {
     const s = new Set<string>();
@@ -329,6 +471,136 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
     return s;
   }, [visibleArcs]);
 
+  // Pre-styled native MapLibre Draped GeoJSON for primary regions (inserted BELOW 'waterway')
+  const drapedPrimaryGeoJson = useMemo(() => {
+    if (!geoLod.isGeographicActive) {
+      return EMPTY_FEATURE_COLLECTION;
+    }
+    const selectedRec = selectedRegionCode ? recordMap.get(selectedRegionCode) : null;
+    return buildDrapedGeoJson(geoData, {
+      records: recordMap,
+      vizMode,
+      colorScaleMode,
+      activeYear,
+      primaryMetricId,
+      secondaryMetricId,
+      primaryIndicator,
+      secondaryIndicator,
+      primaryStats,
+      secondaryStats,
+      selectedRegionCode,
+      focusedProvinceCode: selectedRec?.provinceCode ?? null,
+      focusedIslandGroup,
+      highlightSet,
+      quadrantMatchSet,
+      legendMatchSet,
+      binMatchSet,
+      hubCodesSet,
+      isProjected: isProjectedYear(activeYear),
+    });
+  }, [
+    geoLod.isGeographicActive,
+    geoData,
+    recordMap,
+    vizMode,
+    colorScaleMode,
+    activeYear,
+    primaryMetricId,
+    secondaryMetricId,
+    primaryIndicator,
+    secondaryIndicator,
+    primaryStats,
+    secondaryStats,
+    selectedRegionCode,
+    focusedIslandGroup,
+    highlightSet,
+    quadrantMatchSet,
+    legendMatchSet,
+    binMatchSet,
+    hubCodesSet,
+  ]);
+
+  // Scoped Auto-Reveal Kab/Kota Draped GeoJSON (viewport-filtered for smooth 60 FPS zoom)
+  const drapedAutoRegencyGeoJson = useMemo(() => {
+    if (!shouldAutoRevealRegencies || !autoRegencyGeo) {
+      return EMPTY_FEATURE_COLLECTION;
+    }
+    const selectedRec = selectedRegionCode ? recordMap.get(selectedRegionCode) : null;
+    const scoped = filterScopeRegencyGeo(autoRegencyGeo, {
+      selectedCode: selectedRegionCode,
+      provinceCode: selectedRec?.provinceCode ?? null,
+      islandGroup: focusedIslandGroup,
+      viewportCenter: liveCenter,
+      maxRadiusDeg: liveZoom >= 8.5 ? 3.2 : 6.2,
+    });
+    if (scoped.features.length === 0) {
+      return EMPTY_FEATURE_COLLECTION;
+    }
+    return buildDrapedGeoJson(scoped, {
+      records: regencyRecordMap,
+      vizMode,
+      colorScaleMode,
+      activeYear,
+      primaryMetricId,
+      secondaryMetricId,
+      primaryIndicator,
+      secondaryIndicator,
+      primaryStats: regencyPrimaryStats,
+      secondaryStats: regencySecondaryStats,
+      selectedRegionCode,
+      focusedProvinceCode: selectedRec?.provinceCode ?? null,
+      focusedIslandGroup,
+      highlightSet,
+      hubCodesSet,
+      isProjected: isProjectedYear(activeYear),
+    });
+  }, [
+    shouldAutoRevealRegencies,
+    autoRegencyGeo,
+    selectedRegionCode,
+    recordMap,
+    focusedIslandGroup,
+    liveCenter,
+    liveZoom,
+    regencyRecordMap,
+    vizMode,
+    colorScaleMode,
+    activeYear,
+    primaryMetricId,
+    secondaryMetricId,
+    primaryIndicator,
+    secondaryIndicator,
+    regencyPrimaryStats,
+    regencySecondaryStats,
+    highlightSet,
+    hubCodesSet,
+  ]);
+
+  // Refs for native MapLibre draped hover/click picking when Deck.gl polygons have cross-faded out at local/micro zoom
+  const nativePickStateRef = useRef<{
+    enabled: boolean;
+    useAutoRegencies: boolean;
+    primaryRecordMap: ReadonlyMap<string, RegionRecord>;
+    regencyRecordMap: ReadonlyMap<string, RegionRecord>;
+    selectRegion: (code: string | null, shouldFlyTo?: boolean) => void;
+    setHoveredRegion: (code: string | null) => void;
+  }>({
+    enabled: false,
+    useAutoRegencies: false,
+    primaryRecordMap: recordMap,
+    regencyRecordMap,
+    selectRegion,
+    setHoveredRegion,
+  });
+  nativePickStateRef.current = {
+    enabled: geoLod.isGeographicActive && geoLod.deckPolygonOpacity <= 0.08,
+    useAutoRegencies: shouldAutoRevealRegencies && Boolean(autoRegencyGeo),
+    primaryRecordMap: recordMap,
+    regencyRecordMap,
+    selectRegion,
+    setHoveredRegion,
+  };
+
   // Mount MapLibre GL JS + Deck.gl MapboxOverlay once
   useEffect(() => {
     if (!webglSupported || force2DFallback || !containerRef.current) return;
@@ -336,12 +608,18 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
     let isDisposed = false;
     let map: maplibregl.Map | null = null;
     let overlay: MapboxOverlay | null = null;
+    let zoomRafId: number | null = null;
 
     try {
-      const initialCam = useTelemetryStore.getState().cameraViewState;
-      const initialStyle = cachedPatchedBasemapStyle
-        ? cloneBasemapStyle(cachedPatchedBasemapStyle)
+      const initialState = useTelemetryStore.getState();
+      const initialCam = initialState.cameraViewState;
+      const initialMode = initialState.mapSurfaceMode;
+      const cachedInitialStyle = cachedBasemapStyles[initialMode];
+      const initialStyle = cachedInitialStyle
+        ? cloneBasemapStyle(cachedInitialStyle)
         : buildLocalDarkStyle();
+      appliedStyleModeRef.current = cachedInitialStyle ? initialMode : 'local';
+
       map = new maplibregl.Map({
         container: containerRef.current,
         style: initialStyle,
@@ -351,7 +629,7 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
         bearing: initialCam.bearing,
         maxPitch: 68,
         minZoom: 3.4,
-        maxZoom: 11.5,
+        maxZoom: 16.0,
         attributionControl: false,
         canvasContextAttributes: {
           antialias: true,
@@ -362,7 +640,7 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
       map.addControl(
         new maplibregl.AttributionControl({
           compact: true,
-          customAttribution: 'Nusantara Pulse 3D · Batas Wilayah BIG/BPS',
+          customAttribution: 'Nusantara Pulse 3D · Batas Wilayah BIG/BPS · Peta CARTO/OSM',
         }),
         'bottom-right',
       );
@@ -377,11 +655,22 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
       mapRef.current = map;
       overlayRef.current = overlay;
 
-      // Load real dark cartographic basemap (ASEAN & ocean context) with clean offline fallback
-      if (!cachedPatchedBasemapStyle) {
-        void preloadBasemapStyle(3000).then((patchedStyle) => {
+      const handleStyleLoad = () => {
+        if (!isDisposed) {
+          setStyleEpoch((e) => e + 1);
+        }
+      };
+      map.on('style.load', handleStyleLoad);
+
+      // Load real cartographic basemap (Voyager Geographic with roads/rivers/buildings/labels or Minimalist Positron)
+      if (!cachedInitialStyle) {
+        void preloadBasemapStyle(4500, initialMode).then((patchedStyle) => {
           if (!isDisposed && map && patchedStyle) {
-            map.setStyle(cloneBasemapStyle(patchedStyle));
+            const currentMode = useTelemetryStore.getState().mapSurfaceMode;
+            if (currentMode === initialMode) {
+              appliedStyleModeRef.current = initialMode;
+              map.setStyle(cloneBasemapStyle(patchedStyle));
+            }
           }
         });
       }
@@ -397,18 +686,115 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
       canvas.addEventListener('webglcontextlost', handleContextLost, false);
       canvas.addEventListener('webglcontextrestored', handleContextRestored, false);
 
+      // Smoothly track live zoom & center during user pinch/wheel/flyTo for fluid 4-tier Semantic Geographic LOD
+      const flushLiveViewport = () => {
+        zoomRafId = null;
+        if (!map || isDisposed) return;
+        const nextZoom = Number(map.getZoom().toFixed(2));
+        const center = map.getCenter();
+        const nextLng = Number(center.lng.toFixed(3));
+        const nextLat = Number(center.lat.toFixed(3));
+
+        if (Math.abs(nextZoom - lastLiveZoomRef.current) >= 0.04) {
+          lastLiveZoomRef.current = nextZoom;
+          setLiveZoom(nextZoom);
+        }
+        const [prevLng, prevLat] = lastLiveCenterRef.current;
+        if (Math.hypot(nextLng - prevLng, nextLat - prevLat) >= 0.18) {
+          lastLiveCenterRef.current = [nextLng, nextLat];
+          setLiveCenter([nextLng, nextLat]);
+        }
+      };
+
+      const scheduleLiveViewport = () => {
+        if (zoomRafId === null) {
+          zoomRafId = window.requestAnimationFrame(flushLiveViewport);
+        }
+      };
+
       const handleMoveEnd = () => {
         if (!map || isOrbitFrameRef.current) return;
         const center = map.getCenter();
+        const nextZoom = Number(map.getZoom().toFixed(2));
+        const nextLng = Number(center.lng.toFixed(3));
+        const nextLat = Number(center.lat.toFixed(3));
+
+        lastLiveZoomRef.current = nextZoom;
+        lastLiveCenterRef.current = [nextLng, nextLat];
+        setLiveZoom(nextZoom);
+        setLiveCenter([nextLng, nextLat]);
+
         syncCameraFromMap({
-          lng: Number(center.lng.toFixed(3)),
-          lat: Number(center.lat.toFixed(3)),
-          zoom: Number(map.getZoom().toFixed(2)),
+          lng: nextLng,
+          lat: nextLat,
+          zoom: nextZoom,
           pitch: Math.round(map.getPitch()),
           bearing: Math.round(map.getBearing()),
         });
       };
+
+      map.on('zoom', scheduleLiveViewport);
+      map.on('move', scheduleLiveViewport);
       map.on('moveend', handleMoveEnd);
+
+      // Native MapLibre hover/click picking on draped Tinted Glass layers when Deck.gl has faded out at zoom >= 7
+      const pickDrapedFeature = (
+        point: maplibregl.Point,
+      ): { code: string; record: RegionRecord } | null => {
+        if (!map) return null;
+        const pick = nativePickStateRef.current;
+        const candidateLayers: string[] = [];
+        if (pick.useAutoRegencies && map.getLayer(DRAPED_REGENCY_FILL_ID)) {
+          candidateLayers.push(DRAPED_REGENCY_FILL_ID);
+        }
+        if (map.getLayer(DRAPED_PRIMARY_FILL_ID)) {
+          candidateLayers.push(DRAPED_PRIMARY_FILL_ID);
+        }
+        if (candidateLayers.length === 0) return null;
+
+        const hits = map.queryRenderedFeatures(point, { layers: candidateLayers });
+        for (const feat of hits) {
+          const code = String(feat.properties?.bpsCode ?? '');
+          if (!code) continue;
+          const rec =
+            pick.regencyRecordMap.get(code) ?? pick.primaryRecordMap.get(code);
+          if (rec) return { code, record: rec };
+        }
+        return null;
+      };
+
+      const handleNativeMouseMove = (e: maplibregl.MapMouseEvent) => {
+        const pick = nativePickStateRef.current;
+        if (!pick.enabled) return;
+        const hit = pickDrapedFeature(e.point);
+        const code = hit?.code ?? null;
+        if (code !== lastHoveredCodeRef.current) {
+          lastHoveredCodeRef.current = code;
+          pick.setHoveredRegion(code);
+        }
+        if (hit) {
+          setTooltip({
+            x: e.point.x,
+            y: e.point.y,
+            kind: 'region',
+            region: hit.record,
+          });
+        } else {
+          setTooltip((prev) => (prev?.kind === 'region' ? null : prev));
+        }
+      };
+
+      const handleNativeClick = (e: maplibregl.MapMouseEvent) => {
+        const pick = nativePickStateRef.current;
+        if (!pick.enabled) return;
+        const hit = pickDrapedFeature(e.point);
+        if (hit) {
+          pick.selectRegion(hit.code, false);
+        }
+      };
+
+      map.on('mousemove', handleNativeMouseMove);
+      map.on('click', handleNativeClick);
 
       // Pause idle orbit instantaneously on any user gesture on the map canvas
       const markGestureStart = () => {
@@ -441,6 +827,7 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
 
       return () => {
         isDisposed = true;
+        if (zoomRafId !== null) window.cancelAnimationFrame(zoomRafId);
         canvas.removeEventListener('webglcontextlost', handleContextLost);
         canvas.removeEventListener('webglcontextrestored', handleContextRestored);
         canvas.removeEventListener('pointerdown', markGestureStart);
@@ -449,7 +836,12 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
         canvas.removeEventListener('touchstart', markGestureStart);
         canvas.removeEventListener('touchend', markGestureEnd);
         canvas.removeEventListener('wheel', markTransientActivity);
+        map?.off('style.load', handleStyleLoad);
+        map?.off('zoom', scheduleLiveViewport);
+        map?.off('move', scheduleLiveViewport);
         map?.off('moveend', handleMoveEnd);
+        map?.off('mousemove', handleNativeMouseMove);
+        map?.off('click', handleNativeClick);
         map?.off('dragstart', markGestureStart);
         map?.off('rotatestart', markGestureStart);
         map?.off('pitchstart', markGestureStart);
@@ -480,7 +872,235 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
     }
   }, [webglSupported, force2DFallback, mapInstanceKey, syncCameraFromMap]);
 
-  // Smooth camera flyTo when store triggers navigation (non-Showcase modes; Showcase uses continuous spline)
+  // Dynamically switch MapLibre basemap style when user changes mapSurfaceMode ('auto' | 'terrain' | 'minimal')
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !webglSupported || force2DFallback) return;
+    if (appliedStyleModeRef.current === mapSurfaceMode) return;
+
+    let cancelled = false;
+    void preloadBasemapStyle(5000, mapSurfaceMode).then((patchedStyle) => {
+      if (cancelled || !mapRef.current || !patchedStyle) return;
+      appliedStyleModeRef.current = mapSurfaceMode;
+      mapRef.current.setStyle(cloneBasemapStyle(patchedStyle));
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [mapSurfaceMode, webglSupported, force2DFallback, mapInstanceKey]);
+
+  // Mount & update native MapLibre Draped Tinted-Glass GeoJSON layers BELOW 'waterway'
+  // so real Voyager rivers, roads, parks, buildings, and town labels render CRISP ON TOP!
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !webglSupported || force2DFallback) return;
+    if (!map.isStyleLoaded()) return;
+
+    const beforeWaterwayId = findBeforeLayerId(map, DRAPED_BEFORE_LAYER_ID);
+    const beforeSymbolId = findFirstSymbolLayerId(map);
+
+    const syncSourceAndLayers = (
+      sourceId: string,
+      fillId: string,
+      lineId: string,
+      selectedLineId: string | null,
+      data: GeoJSON.FeatureCollection,
+      lineWidth: number,
+    ) => {
+      const existingSource = map.getSource(sourceId) as
+        | maplibregl.GeoJSONSource
+        | undefined;
+      if (existingSource) {
+        existingSource.setData(data);
+      } else {
+        map.addSource(sourceId, {
+          type: 'geojson',
+          data,
+        });
+      }
+
+      if (!map.getLayer(fillId)) {
+        map.addLayer(
+          {
+            id: fillId,
+            type: 'fill',
+            source: sourceId,
+            paint: {
+              'fill-color': ['coalesce', ['get', 'fillHex'], '#CBD5E1'],
+              'fill-opacity': 0,
+            },
+          },
+          beforeWaterwayId,
+        );
+      }
+
+      if (!map.getLayer(lineId)) {
+        map.addLayer(
+          {
+            id: lineId,
+            type: 'line',
+            source: sourceId,
+            paint: {
+              'line-color': ['coalesce', ['get', 'lineHex'], '#334155'],
+              'line-width': lineWidth,
+              'line-opacity': 0,
+            },
+          },
+          beforeWaterwayId,
+        );
+      }
+
+      if (selectedLineId && !map.getLayer(selectedLineId)) {
+        map.addLayer(
+          {
+            id: selectedLineId,
+            type: 'line',
+            source: sourceId,
+            filter: ['==', ['get', 'isSelected'], true],
+            paint: {
+              'line-color': '#B8652B',
+              'line-width': 2.6,
+              'line-opacity': 0.92,
+            },
+          },
+          beforeSymbolId,
+        );
+      }
+    };
+
+    try {
+      syncSourceAndLayers(
+        DRAPED_PRIMARY_SOURCE_ID,
+        DRAPED_PRIMARY_FILL_ID,
+        DRAPED_PRIMARY_LINE_ID,
+        DRAPED_PRIMARY_SELECTED_ID,
+        drapedPrimaryGeoJson,
+        spatialLevel === 'province' ? 1.35 : 0.9,
+      );
+
+      syncSourceAndLayers(
+        DRAPED_REGENCY_SOURCE_ID,
+        DRAPED_REGENCY_FILL_ID,
+        DRAPED_REGENCY_LINE_ID,
+        null,
+        drapedAutoRegencyGeoJson,
+        0.85,
+      );
+    } catch {
+      // Style may be mid-transition; next styleEpoch re-applies cleanly
+    }
+  }, [
+    styleEpoch,
+    drapedPrimaryGeoJson,
+    drapedAutoRegencyGeoJson,
+    spatialLevel,
+    webglSupported,
+    force2DFallback,
+    mapInstanceKey,
+  ]);
+
+  // Lightweight paint-only LOD sync for draped fill/line opacity, Terrarium DEM hillshade, and 3D terrain relief
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !webglSupported || force2DFallback) return;
+    if (!map.isStyleLoaded()) return;
+
+    try {
+      const hasAutoRegencies =
+        shouldAutoRevealRegencies && drapedAutoRegencyGeoJson.features.length > 0;
+      const primaryFillFactor = hasAutoRegencies
+        ? geoLod.drapedFillOpacity * 0.25
+        : geoLod.drapedFillOpacity;
+      const regencyFillFactor = hasAutoRegencies ? geoLod.drapedFillOpacity : 0;
+      const lineAlpha = geoLod.isGeographicActive
+        ? Number(Math.min(0.78, (1 - geoLod.deckPolygonOpacity) * 0.78).toFixed(3))
+        : 0;
+
+      if (map.getLayer(DRAPED_PRIMARY_FILL_ID)) {
+        map.setPaintProperty(DRAPED_PRIMARY_FILL_ID, 'fill-opacity', [
+          '*',
+          ['coalesce', ['get', 'baseFillOpacity'], 1],
+          primaryFillFactor,
+        ]);
+      }
+      if (map.getLayer(DRAPED_PRIMARY_LINE_ID)) {
+        map.setPaintProperty(
+          DRAPED_PRIMARY_LINE_ID,
+          'line-opacity',
+          hasAutoRegencies ? lineAlpha * 0.9 : lineAlpha,
+        );
+      }
+      if (map.getLayer(DRAPED_PRIMARY_SELECTED_ID)) {
+        map.setPaintProperty(
+          DRAPED_PRIMARY_SELECTED_ID,
+          'line-opacity',
+          geoLod.isGeographicActive && lineAlpha > 0.05 ? 0.94 : 0,
+        );
+      }
+
+      if (map.getLayer(DRAPED_REGENCY_FILL_ID)) {
+        map.setPaintProperty(DRAPED_REGENCY_FILL_ID, 'fill-opacity', [
+          '*',
+          ['coalesce', ['get', 'baseFillOpacity'], 1],
+          regencyFillFactor,
+        ]);
+      }
+      if (map.getLayer(DRAPED_REGENCY_LINE_ID)) {
+        map.setPaintProperty(
+          DRAPED_REGENCY_LINE_ID,
+          'line-opacity',
+          hasAutoRegencies ? lineAlpha * 0.72 : 0,
+        );
+      }
+
+      // Sync Terrarium DEM Hillshade relief intensity
+      if (map.getLayer(HILLSHADE_LAYER_ID)) {
+        const showHillshade = geoLod.hillshadeOpacity > 0.01;
+        map.setLayoutProperty(
+          HILLSHADE_LAYER_ID,
+          'visibility',
+          showHillshade ? 'visible' : 'none',
+        );
+        if (showHillshade) {
+          map.setPaintProperty(
+            HILLSHADE_LAYER_ID,
+            'hillshade-exaggeration',
+            geoLod.hillshadeOpacity,
+          );
+        }
+      }
+
+      // Enable / disable real 3D Terrarium DEM mountain elevation relief in Terrain mode
+      if (
+        mapSurfaceMode === 'terrain' &&
+        map.getSource(TERRARIUM_DEM_SOURCE_ID)
+      ) {
+        map.setTerrain({
+          source: TERRARIUM_DEM_SOURCE_ID,
+          exaggeration: 1.35,
+        });
+      } else if (map.getTerrain()) {
+        map.setTerrain(null);
+      }
+    } catch {
+      // Ignore transient style-reload race; styleEpoch re-triggers automatically
+    }
+  }, [
+    styleEpoch,
+    geoLod.drapedFillOpacity,
+    geoLod.deckPolygonOpacity,
+    geoLod.hillshadeOpacity,
+    geoLod.isGeographicActive,
+    shouldAutoRevealRegencies,
+    drapedAutoRegencyGeoJson.features.length,
+    mapSurfaceMode,
+    webglSupported,
+    force2DFallback,
+    mapInstanceKey,
+  ]);
+
+  // Smooth camera transition with keyframe easing (easeTo for in-place pitch/bearing, flyTo for archipelago hops)
   useEffect(() => {
     const map = mapRef.current;
     if (!map || flyToNonce === 0 || isShowcaseMode) return;
@@ -489,14 +1109,47 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
     forceImmediateOrbitRef.current = false;
     lastActivityTsRef.current = performance.now();
 
-    map.flyTo({
-      center: [cameraViewState.lng, cameraViewState.lat],
-      zoom: cameraViewState.zoom,
-      pitch: cameraViewState.pitch,
-      bearing: cameraViewState.bearing,
-      duration: cameraTransitionDuration,
-      essential: true,
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const currentCenter = map.getCenter();
+    const fromCam: CameraViewState = {
+      lng: currentCenter.lng,
+      lat: currentCenter.lat,
+      zoom: map.getZoom(),
+      pitch: map.getPitch(),
+      bearing: map.getBearing(),
+    };
+
+    const plan = planMapCameraTransition(fromCam, cameraViewState, {
+      baseDurationMs: cameraTransitionDuration,
+      prefersReducedMotion,
     });
+
+    if (plan.mode === 'easeTo') {
+      map.easeTo({
+        center: [cameraViewState.lng, cameraViewState.lat],
+        zoom: cameraViewState.zoom,
+        pitch: cameraViewState.pitch,
+        bearing: cameraViewState.bearing,
+        duration: plan.duration,
+        easing: plan.easing,
+        essential: true,
+      });
+    } else {
+      map.flyTo({
+        center: [cameraViewState.lng, cameraViewState.lat],
+        zoom: cameraViewState.zoom,
+        pitch: cameraViewState.pitch,
+        bearing: cameraViewState.bearing,
+        duration: plan.duration,
+        curve: plan.curve,
+        easing: plan.easing,
+        essential: true,
+      });
+    }
   }, [flyToNonce, isShowcaseMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Continuous 60 FPS documentary camera director for Showcase Mode (supports both Director's Cut & Atlas Audio)
@@ -582,7 +1235,10 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
               target = {
                 ...baseTarget,
                 bearing: baseTarget.bearing + orbitBearingOffset,
-                pitch: Math.max(38, Math.min(54, baseTarget.pitch + Math.sin(now / 2600) * 1.4)),
+                pitch: Math.max(
+                  38,
+                  Math.min(54, baseTarget.pitch + Math.sin(now / 2600) * 1.4),
+                ),
               };
             } else {
               orbitBearingOffset = 0;
@@ -780,8 +1436,16 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
     const maxElevation = spatialLevel === 'province' ? 112000 : 68000;
     const baseElevation = spatialLevel === 'province' ? 3800 : 2200;
 
+    const extrusionScale = geoLod.extrusionScale;
+    const deckOpacity = geoLod.deckPolygonOpacity;
+    const showDeckPolygons = deckOpacity > 0.05;
+
+    const transitionProfile = getExtrusionTransitionConfig(
+      extrusionScale < 0.99 ? 'zoom-lod' : 'metric-or-year',
+    );
+
     const computeElevation = (code: string): number => {
-      if (!isExtruded) return 0;
+      if (!isExtruded || extrusionScale <= 0.001) return 0;
       const rec = recordMap.get(code);
       if (!rec) return 0;
       const val = getMetricValue(rec, primaryMetricId, activeYear);
@@ -795,217 +1459,269 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
 
       const ratio = valueToPerceptualRatio(val, primaryStats);
       if (!Number.isFinite(ratio)) return 0;
-      const height = baseElevation + Math.pow(ratio, 1.08) * maxElevation;
+      const height = (baseElevation + Math.pow(ratio, 1.08) * maxElevation) * extrusionScale;
       return dimmed ? height * 0.22 : height;
     };
 
-    const graticuleLayer = new PathLayer<GraticuleLine>({
-      id: 'nusantara-graticule',
-      data: GRATICULE_LINES,
-      pickable: false,
-      widthUnits: 'pixels',
-      getPath: (d) => d.path,
-      getColor: (d): RGBA =>
-        d.isEquator
-          ? isProjected
-            ? [180, 83, 9, 145]
-            : [184, 101, 43, 132]
-          : [17, 17, 17, 22],
-      getWidth: (d) => (d.isEquator ? 1.4 : 0.75),
-    });
+    const layers: Layer[] = [];
 
-    const coastalHaloLayer = new GeoJsonLayer<RegionGeoFeature['properties']>({
-      id: `nusantara-coast-halo-${spatialLevel}`,
-      data: geoData as unknown as GeoJSON.FeatureCollection,
-      pickable: false,
-      stroked: true,
-      filled: true,
-      extruded: false,
-      lineWidthMinPixels: spatialLevel === 'province' ? 2.2 : 1.4,
-      getFillColor: (): RGBA =>
-        vizMode === 'flow' ? [232, 228, 220, 220] : [235, 231, 223, 235],
-      getLineColor: (): RGBA =>
-        isProjected ? [180, 83, 9, 72] : [120, 113, 108, 68],
-      updateTriggers: {
-        getFillColor: [vizMode],
-        getLineColor: [isProjected],
-      },
-    });
+    // Subtle geographic graticule fades smoothly as you zoom into city/street level
+    const graticuleOpacity = geoLod.isGeographicActive
+      ? Math.max(0, Math.min(1, (7.0 - liveZoom) / 1.5))
+      : 1;
+    if (graticuleOpacity > 0.04) {
+      layers.push(
+        new PathLayer<GraticuleLine>({
+          id: 'nusantara-graticule',
+          data: GRATICULE_LINES,
+          pickable: false,
+          widthUnits: 'pixels',
+          getPath: (d) => d.path,
+          getColor: (d): RGBA =>
+            d.isEquator
+              ? isProjected
+                ? [180, 83, 9, Math.round(145 * graticuleOpacity)]
+                : [184, 101, 43, Math.round(132 * graticuleOpacity)]
+              : [17, 17, 17, Math.round(22 * graticuleOpacity)],
+          getWidth: (d) => (d.isEquator ? 1.4 : 0.75),
+          updateTriggers: {
+            getColor: [isProjected, Math.round(graticuleOpacity * 20)],
+          },
+        }),
+      );
+    }
 
-    const binKey = activeDistributionBin
-      ? `${activeDistributionBin.start}-${activeDistributionBin.end}`
-      : '';
+    // Macro 3D Deck.gl polygons smoothly cross-fade out at zoom 5.6..7.0 so native Voyager roads/rivers/buildings shine cleanly
+    if (showDeckPolygons) {
+      const haloFillAlpha = Math.round(
+        (vizMode === 'flow' ? 220 : 235) * deckOpacity,
+      );
+      const haloLineAlpha = Math.round((isProjected ? 72 : 68) * deckOpacity);
 
-    const geoLayer = new GeoJsonLayer<RegionGeoFeature['properties']>({
-      id: `nusantara-regions-${spatialLevel}-${vizMode}`,
-      data: (isExtruded
-        ? extrusionGeoData
-        : geoData) as unknown as GeoJSON.FeatureCollection,
-      pickable: true,
-      autoHighlight: true,
-      highlightColor: [17, 17, 17, 36],
-      stroked: true,
-      filled: true,
-      extruded: isExtruded,
-      wireframe: false,
-      material: {
-        ambient: 0.42,
-        diffuse: 0.72,
-        shininess: 32,
-        specularColor: [248, 244, 238],
-      },
-      transitions: {
-        getElevation: {
-          duration: 820,
-          easing: (t: number) => 1 - Math.pow(1 - t, 3),
-        },
-        getFillColor: {
-          duration: 620,
-          easing: (t: number) => 1 - Math.pow(1 - t, 3),
-        },
-      },
-      lineWidthMinPixels: spatialLevel === 'province' ? 1.2 : 0.7,
-      getFillColor: (f): RGBA => {
-        const code = f.properties?.bpsCode ?? '';
-        const rec = recordMap.get(code);
-        const isSelected = selectedRegionCode === code;
-        const dimmed =
-          (quadrantMatchSet && !quadrantMatchSet.has(code)) ||
-          (highlightSet && !highlightSet.has(code)) ||
-          (legendMatchSet && !legendMatchSet.has(code)) ||
-          (binMatchSet && !binMatchSet.has(code));
+      layers.push(
+        new GeoJsonLayer<RegionGeoFeature['properties']>({
+          id: `nusantara-coast-halo-${spatialLevel}`,
+          data: geoData as unknown as GeoJSON.FeatureCollection,
+          pickable: false,
+          stroked: true,
+          filled: true,
+          extruded: false,
+          lineWidthMinPixels: spatialLevel === 'province' ? 2.2 : 1.4,
+          getFillColor: (): RGBA =>
+            vizMode === 'flow'
+              ? [232, 228, 220, haloFillAlpha]
+              : [235, 231, 223, haloFillAlpha],
+          getLineColor: (): RGBA =>
+            isProjected
+              ? [180, 83, 9, haloLineAlpha]
+              : [120, 113, 108, haloLineAlpha],
+          updateTriggers: {
+            getFillColor: [vizMode, haloFillAlpha],
+            getLineColor: [isProjected, haloLineAlpha],
+          },
+        }),
+      );
 
-        if (isSelected) return [184, 101, 43, 252];
+      const binKey = activeDistributionBin
+        ? `${activeDistributionBin.start}-${activeDistributionBin.end}`
+        : '';
 
-        if (vizMode === 'flow') {
-          if (highlightSet?.has(code) || hubCodesSet.has(code)) {
-            return [209, 198, 184, 246];
-          }
-          return [229, 225, 217, 232];
-        }
+      const scaleAlpha = (baseAlpha: number) =>
+        Math.max(0, Math.min(255, Math.round(baseAlpha * deckOpacity)));
 
-        if (!rec) return NO_DATA_RGBA;
+      layers.push(
+        new GeoJsonLayer<RegionGeoFeature['properties']>({
+          id: `nusantara-regions-${spatialLevel}-${vizMode}`,
+          data: (isExtruded
+            ? extrusionGeoData
+            : geoData) as unknown as GeoJSON.FeatureCollection,
+          pickable: deckOpacity > 0.08,
+          autoHighlight: deckOpacity > 0.08,
+          highlightColor: [17, 17, 17, Math.round(36 * deckOpacity)],
+          stroked: true,
+          filled: true,
+          extruded: isExtruded && extrusionScale > 0.01,
+          wireframe: false,
+          material: {
+            ambient: 0.42,
+            diffuse: 0.72,
+            shininess: 32,
+            specularColor: [248, 244, 238],
+          },
+          transitions: {
+            getElevation: {
+              duration: transitionProfile.elevationDuration,
+              easing: transitionProfile.elevationEasing,
+            },
+            getFillColor: {
+              duration: transitionProfile.colorDuration,
+              easing: transitionProfile.colorEasing,
+            },
+          },
+          lineWidthMinPixels: spatialLevel === 'province' ? 1.2 : 0.7,
+          getFillColor: (f): RGBA => {
+            const code = f.properties?.bpsCode ?? '';
+            const rec = recordMap.get(code);
+            const isSelected = selectedRegionCode === code;
+            const dimmed =
+              (quadrantMatchSet && !quadrantMatchSet.has(code)) ||
+              (highlightSet && !highlightSet.has(code)) ||
+              (legendMatchSet && !legendMatchSet.has(code)) ||
+              (binMatchSet && !binMatchSet.has(code));
 
-        if (vizMode === 'bivariate') {
-          const pVal = getMetricValue(rec, primaryMetricId, activeYear);
-          const sVal = getMetricValue(rec, secondaryMetricId, activeYear);
-          if (!Number.isFinite(pVal) || !Number.isFinite(sVal)) {
-            return [NO_DATA_RGBA[0], NO_DATA_RGBA[1], NO_DATA_RGBA[2], dimmed ? 48 : 210];
-          }
-          const pRatio = valueToPerceptualRatio(pVal, primaryStats);
-          const sRatio = valueToPerceptualRatio(sVal, secondaryStats);
-          return getBivariateCellRgba(
-            pRatio,
-            sRatio,
-            secondaryIndicator.polarity,
-            dimmed ? 46 : 244,
-          );
-        }
+            if (isSelected) return [184, 101, 43, scaleAlpha(252)];
 
-        const val = getMetricValue(rec, primaryMetricId, activeYear);
-        if (!Number.isFinite(val)) {
-          return [NO_DATA_RGBA[0], NO_DATA_RGBA[1], NO_DATA_RGBA[2], dimmed ? 48 : 210];
-        }
-        return valueToRgba(
-          val,
-          primaryStats.min,
-          primaryStats.max,
-          primaryIndicator.polarity,
-          dimmed ? 46 : 244,
-          primaryStats,
-          colorScaleMode,
-        );
-      },
-      getLineColor: (f): RGBA => {
-        const code = f.properties?.bpsCode ?? '';
-        if (selectedRegionCode === code) return [17, 17, 17, 255];
-        if (highlightSet?.has(code)) return [184, 101, 43, 250];
-        if (legendMatchSet?.has(code) || binMatchSet?.has(code)) {
-          return [17, 17, 17, 225];
-        }
-        if (quadrantMatchSet?.has(code)) return [5, 150, 105, 230];
-        if (isProjected) {
-          return spatialLevel === 'province'
-            ? [255, 251, 245, 215]
-            : [255, 251, 245, 175];
-        }
-        return spatialLevel === 'province'
-          ? [255, 255, 255, 210]
-          : [255, 255, 255, 165];
-      },
-      getElevation: (f): number => computeElevation(f.properties?.bpsCode ?? ''),
-      updateTriggers: {
-        getFillColor: [
-          vizMode,
-          colorScaleMode,
-          activeYear,
-          primaryMetricId,
-          secondaryMetricId,
-          selectedRegionCode,
-          activeQuadrantFilter,
-          highlightedCodes.join(','),
-          activeLegendTiers.join(','),
-          hoveredLegendTier,
-          activeBivariateCells.join(','),
-          hoveredBivariateCell,
-          binKey,
-          arcCategoryFilter,
-        ],
-        getLineColor: [
-          activeYear,
-          selectedRegionCode,
-          activeQuadrantFilter,
-          highlightedCodes.join(','),
-          activeLegendTiers.join(','),
-          hoveredLegendTier,
-          activeBivariateCells.join(','),
-          hoveredBivariateCell,
-          binKey,
-        ],
-        getElevation: [
-          vizMode,
-          activeYear,
-          primaryMetricId,
-          activeQuadrantFilter,
-          highlightedCodes.join(','),
-          activeLegendTiers.join(','),
-          hoveredLegendTier,
-          activeBivariateCells.join(','),
-          hoveredBivariateCell,
-          binKey,
-        ],
-      },
-      onHover: (info) => {
-        const code = info.object?.properties?.bpsCode ?? null;
-        if (code !== lastHoveredCodeRef.current) {
-          lastHoveredCodeRef.current = code;
-          setHoveredRegion(code);
-        }
-        if (code) {
-          const rec = recordMap.get(code);
-          if (rec) {
-            setTooltip({
-              x: info.x,
-              y: info.y,
-              kind: 'region',
-              region: rec,
-            });
-          }
-        } else {
-          setTooltip((prev) => (prev?.kind === 'region' ? null : prev));
-        }
-      },
-      onClick: (info) => {
-        const code = info.object?.properties?.bpsCode;
-        if (code) {
-          selectRegion(code, false);
-        }
-      },
-    });
+            if (vizMode === 'flow') {
+              if (highlightSet?.has(code) || hubCodesSet.has(code)) {
+                return [209, 198, 184, scaleAlpha(246)];
+              }
+              return [229, 225, 217, scaleAlpha(232)];
+            }
 
-    const layers: Layer[] = [graticuleLayer, coastalHaloLayer, geoLayer];
+            if (!rec) {
+              return [
+                NO_DATA_RGBA[0],
+                NO_DATA_RGBA[1],
+                NO_DATA_RGBA[2],
+                scaleAlpha(NO_DATA_RGBA[3]),
+              ];
+            }
 
-    // Strategic hub anchor points + Connectivity Arcs in Flow mode
+            if (vizMode === 'bivariate') {
+              const pVal = getMetricValue(rec, primaryMetricId, activeYear);
+              const sVal = getMetricValue(rec, secondaryMetricId, activeYear);
+              if (!Number.isFinite(pVal) || !Number.isFinite(sVal)) {
+                return [
+                  NO_DATA_RGBA[0],
+                  NO_DATA_RGBA[1],
+                  NO_DATA_RGBA[2],
+                  scaleAlpha(dimmed ? 48 : 210),
+                ];
+              }
+              const pRatio = valueToPerceptualRatio(pVal, primaryStats);
+              const sRatio = valueToPerceptualRatio(sVal, secondaryStats);
+              return getBivariateCellRgba(
+                pRatio,
+                sRatio,
+                secondaryIndicator.polarity,
+                scaleAlpha(dimmed ? 46 : 244),
+              );
+            }
+
+            const val = getMetricValue(rec, primaryMetricId, activeYear);
+            if (!Number.isFinite(val)) {
+              return [
+                NO_DATA_RGBA[0],
+                NO_DATA_RGBA[1],
+                NO_DATA_RGBA[2],
+                scaleAlpha(dimmed ? 48 : 210),
+              ];
+            }
+            return valueToRgba(
+              val,
+              primaryStats.min,
+              primaryStats.max,
+              primaryIndicator.polarity,
+              scaleAlpha(dimmed ? 46 : 244),
+              primaryStats,
+              colorScaleMode,
+            );
+          },
+          getLineColor: (f): RGBA => {
+            const code = f.properties?.bpsCode ?? '';
+            if (selectedRegionCode === code) return [17, 17, 17, scaleAlpha(255)];
+            if (highlightSet?.has(code)) return [184, 101, 43, scaleAlpha(250)];
+            if (legendMatchSet?.has(code) || binMatchSet?.has(code)) {
+              return [17, 17, 17, scaleAlpha(225)];
+            }
+            if (quadrantMatchSet?.has(code)) return [5, 150, 105, scaleAlpha(230)];
+            if (isProjected) {
+              return spatialLevel === 'province'
+                ? [255, 251, 245, scaleAlpha(215)]
+                : [255, 251, 245, scaleAlpha(175)];
+            }
+            return spatialLevel === 'province'
+              ? [255, 255, 255, scaleAlpha(210)]
+              : [255, 255, 255, scaleAlpha(165)];
+          },
+          getElevation: (f): number => computeElevation(f.properties?.bpsCode ?? ''),
+          updateTriggers: {
+            getFillColor: [
+              vizMode,
+              colorScaleMode,
+              activeYear,
+              primaryMetricId,
+              secondaryMetricId,
+              selectedRegionCode,
+              activeQuadrantFilter,
+              highlightedCodes.join(','),
+              activeLegendTiers.join(','),
+              hoveredLegendTier,
+              activeBivariateCells.join(','),
+              hoveredBivariateCell,
+              binKey,
+              arcCategoryFilter,
+              geoLod.deckFillAlpha,
+            ],
+            getLineColor: [
+              activeYear,
+              selectedRegionCode,
+              activeQuadrantFilter,
+              highlightedCodes.join(','),
+              activeLegendTiers.join(','),
+              hoveredLegendTier,
+              activeBivariateCells.join(','),
+              hoveredBivariateCell,
+              binKey,
+              geoLod.deckFillAlpha,
+            ],
+            getElevation: [
+              vizMode,
+              activeYear,
+              primaryMetricId,
+              activeQuadrantFilter,
+              highlightedCodes.join(','),
+              activeLegendTiers.join(','),
+              hoveredLegendTier,
+              activeBivariateCells.join(','),
+              hoveredBivariateCell,
+              binKey,
+              extrusionScale,
+            ],
+          },
+          onHover: (info) => {
+            if (deckOpacity <= 0.08) return;
+            const code = info.object?.properties?.bpsCode ?? null;
+            if (code !== lastHoveredCodeRef.current) {
+              lastHoveredCodeRef.current = code;
+              setHoveredRegion(code);
+            }
+            if (code) {
+              const rec = recordMap.get(code);
+              if (rec) {
+                setTooltip({
+                  x: info.x,
+                  y: info.y,
+                  kind: 'region',
+                  region: rec,
+                });
+              }
+            } else {
+              setTooltip((prev) => (prev?.kind === 'region' ? null : prev));
+            }
+          },
+          onClick: (info) => {
+            if (deckOpacity <= 0.08) return;
+            const code = info.object?.properties?.bpsCode;
+            if (code) {
+              selectRegion(code, false);
+            }
+          },
+        }),
+      );
+    }
+
+    // Strategic hub anchor points + Connectivity Arcs in Flow mode (including Custom Corridor Sandbox arc)
     if (vizMode === 'flow' && visibleArcs.length > 0) {
       layers.push(
         new ScatterplotLayer<StrategicHubMarker>({
@@ -1028,9 +1744,18 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
           greatCircle: false,
           getSourcePosition: (d) => d.originCoords,
           getTargetPosition: (d) => d.destCoords,
-          getSourceColor: [245, 158, 11, 245],
-          getTargetColor: [16, 185, 129, 245],
-          getWidth: (d) => 1.8 + (d.volume / 100) * 5.2,
+          getSourceColor: (d): RGBA =>
+            d.id.startsWith('custom-corridor-')
+              ? [184, 101, 43, 255]
+              : [245, 158, 11, 245],
+          getTargetColor: (d): RGBA =>
+            d.id.startsWith('custom-corridor-')
+              ? [5, 150, 105, 255]
+              : [16, 185, 129, 245],
+          getWidth: (d) =>
+            d.id.startsWith('custom-corridor-')
+              ? 6.5
+              : 1.8 + (d.volume / 100) * 5.2,
           getHeight: 0.42,
           widthUnits: 'pixels',
           onHover: (info) => {
@@ -1052,7 +1777,7 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
     // Selected region target beacon ring
     const selectedRec = selectedRegionCode ? recordMap.get(selectedRegionCode) : null;
     if (selectedRec) {
-      const z = computeElevation(selectedRec.bpsCode) + 2500;
+      const z = computeElevation(selectedRec.bpsCode) + (extrusionScale > 0.05 ? 2500 : 120);
       layers.push(
         new ScatterplotLayer<{ position: [number, number, number] }>({
           id: 'nusantara-selected-beacon',
@@ -1071,7 +1796,7 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
 
     // 3D Showcase / Story Spotlight Callout Pins with vertical leader lines
     if ((isShowcaseMode || isStoryMode) && highlightedCodes.length > 0) {
-      const stemHeight = spatialLevel === 'province' ? 56000 : 38000;
+      const stemHeight = (spatialLevel === 'province' ? 56000 : 38000) * Math.max(0.25, extrusionScale);
       const callouts: CalloutPinItem[] = [];
       for (const code of highlightedCodes.slice(0, 5)) {
         const rec = recordMap.get(code);
@@ -1088,7 +1813,7 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
           label: `${shortenCalloutName(rec.name).toUpperCase()} · ${metricTag}`,
           basePos: [rec.centroid[0], rec.centroid[1], baseZ + 1200],
           topPos: [rec.centroid[0], rec.centroid[1], baseZ + stemHeight],
-          labelPos: [rec.centroid[0], rec.centroid[1], baseZ + stemHeight + 8000],
+          labelPos: [rec.centroid[0], rec.centroid[1], baseZ + stemHeight + 8000 * Math.max(0.25, extrusionScale)],
         });
       }
 
@@ -1142,12 +1867,14 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
     }
 
     // Curated anti-collision sea, equator, and archipelago reference labels
-    if (showAtlasLabels) {
-      const labelElevation = isExtruded
-        ? spatialLevel === 'province'
-          ? 128000
-          : 82000
-        : 0;
+    // Automatically step back at zoom >= 6.8 in Geographic mode so local Voyager city/district labels stay crystal clear
+    const showMacroAtlasLabels =
+      showAtlasLabels && (!geoLod.isGeographicActive || liveZoom < 6.8);
+    if (showMacroAtlasLabels) {
+      const labelElevation =
+        isExtruded && extrusionScale > 0.05
+          ? (spatialLevel === 'province' ? 128000 : 82000) * extrusionScale
+          : 0;
       layers.push(
         new TextLayer<AtlasLabel>({
           id: 'nusantara-atlas-labels',
@@ -1184,7 +1911,7 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
           getTextAnchor: 'middle',
           getAlignmentBaseline: 'center',
           updateTriggers: {
-            getPosition: [isExtruded, spatialLevel],
+            getPosition: [isExtruded, spatialLevel, extrusionScale],
             getColor: [isProjected],
           },
         }),
@@ -1226,6 +1953,11 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
     showAtlasLabels,
     isShowcaseMode,
     isStoryMode,
+    geoLod.extrusionScale,
+    geoLod.deckPolygonOpacity,
+    geoLod.deckFillAlpha,
+    geoLod.isGeographicActive,
+    liveZoom,
   ]);
 
   // Lightweight dynamic overlay sync: appends hover beacon, animated spotlight radar pulses,
@@ -1236,6 +1968,7 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
     hoveredRegionCode,
     selectedRegionCode,
     recordMap,
+    regencyRecordMap,
     highlightedCodes,
     visibleArcs,
     vizMode,
@@ -1245,12 +1978,14 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
     spatialLevel,
     primaryMetricId,
     primaryStats,
+    extrusionScale: geoLod.extrusionScale,
   });
   dynamicOverlayDepsRef.current = {
     baseLayers,
     hoveredRegionCode,
     selectedRegionCode,
     recordMap,
+    regencyRecordMap,
     highlightedCodes,
     visibleArcs,
     vizMode,
@@ -1260,6 +1995,7 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
     spatialLevel,
     primaryMetricId,
     primaryStats,
+    extrusionScale: geoLod.extrusionScale,
   };
 
   const pushDynamicOverlayLayers = useCallback((elapsedSec: number) => {
@@ -1290,14 +2026,17 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
       for (let i = 0; i < Math.min(5, deps.highlightedCodes.length); i++) {
         const rec = deps.recordMap.get(deps.highlightedCodes[i]);
         if (!rec) continue;
-        let baseZ = 1800;
-        if (isExtruded) {
+        let baseZ = 1800 * Math.max(0.1, deps.extrusionScale);
+        if (isExtruded && deps.extrusionScale > 0.01) {
           const val = getMetricValue(rec, deps.primaryMetricId, deps.activeYear);
           const ratio = Number.isFinite(val)
             ? valueToPerceptualRatio(val, deps.primaryStats)
             : 0;
           if (Number.isFinite(ratio)) {
-            baseZ = baseElevation + Math.pow(ratio, 1.08) * maxElevation + 2200;
+            baseZ =
+              (baseElevation + Math.pow(ratio, 1.08) * maxElevation) *
+                deps.extrusionScale +
+              2200 * deps.extrusionScale;
           }
         }
 
@@ -1371,13 +2110,23 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
     // 3. Lightweight hover beacon ring
     const hoveredRec =
       deps.hoveredRegionCode && deps.hoveredRegionCode !== deps.selectedRegionCode
-        ? deps.recordMap.get(deps.hoveredRegionCode)
+        ? (deps.recordMap.get(deps.hoveredRegionCode) ??
+          deps.regencyRecordMap.get(deps.hoveredRegionCode) ??
+          null)
         : null;
     if (hoveredRec) {
       extras.push(
         new ScatterplotLayer<{ position: [number, number, number] }>({
           id: 'nusantara-hover-beacon',
-          data: [{ position: [hoveredRec.centroid[0], hoveredRec.centroid[1], 16000] }],
+          data: [
+            {
+              position: [
+                hoveredRec.centroid[0],
+                hoveredRec.centroid[1],
+                deps.extrusionScale > 0.05 ? 16000 * deps.extrusionScale : 80,
+              ],
+            },
+          ],
           pickable: false,
           stroked: true,
           filled: false,
@@ -1402,6 +2151,7 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
     hoveredRegionCode,
     selectedRegionCode,
     recordMap,
+    regencyRecordMap,
     mapInstanceKey,
     pushDynamicOverlayLayers,
   ]);
@@ -1445,7 +2195,11 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
     if (!map) return;
     forceImmediateOrbitRef.current = false;
     lastActivityTsRef.current = performance.now();
-    map.zoomTo(map.getZoom() + delta, { duration: 280 });
+    const targetZoom = Math.max(3.4, Math.min(16.0, map.getZoom() + delta));
+    map.zoomTo(targetZoom, {
+      duration: 320,
+      easing: zoomStepEasing,
+    });
   }, []);
 
   const handleToggleAutoRotate = useCallback(() => {
@@ -1458,6 +2212,11 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
     }
     toggleAutoRotate();
   }, [toggleAutoRotate]);
+
+  const handleToggleTerrainMode = useCallback(() => {
+    const current = useTelemetryStore.getState().mapSurfaceMode;
+    setMapSurfaceMode(current === 'terrain' ? 'auto' : 'terrain');
+  }, [setMapSurfaceMode]);
 
   // Register Studio Export HD map snapshot handler with automatic anti-blank vector fallback
   useEffect(() => {
@@ -1504,6 +2263,14 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
     });
   }, [onRegisterCapture, webglSupported, force2DFallback, mapInitError]);
 
+  const liveCameraReadout = useMemo<CameraViewState>(
+    () => ({
+      ...cameraViewState,
+      zoom: liveZoom,
+    }),
+    [cameraViewState, liveZoom],
+  );
+
   if (!webglSupported || force2DFallback || mapInitError) {
     return (
       <WebGLFallback
@@ -1526,6 +2293,9 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
       data-viz-mode={vizMode}
       data-color-scale={colorScaleMode}
       data-spatial-level={spatialLevel}
+      data-surface-mode={mapSurfaceMode}
+      data-lod-tier={geoLod.tier}
+      data-zoom={liveZoom.toFixed(2)}
       data-year={activeYear}
       data-horizon={isProjectedYear(activeYear) ? 'projected' : 'historical'}
       data-auto-rotate={
@@ -1568,23 +2338,27 @@ export function MapCanvas3D({ onRegisterCapture }: MapCanvas3DProps = {}) {
 
       {!isStoryMode && !isShowcaseMode && (
         <MapZoomToolbar
-          cameraViewState={cameraViewState}
+          cameraViewState={liveCameraReadout}
           isAnalyticsLabOpen={isAnalyticsLabOpen}
+          isRegionDrawerOpen={Boolean(selectedRegionCode)}
           showAtlasLabels={showAtlasLabels}
           autoRotateEnabled={autoRotateEnabled}
           isAutoRotating={isAutoRotating}
+          mapSurfaceMode={mapSurfaceMode}
+          lodTier={geoLod.tier}
           onZoomBy={handleZoomBy}
           onTogglePitch3D={togglePitch3D}
           onResetCamera={resetCamera}
           onToggleAutoRotate={handleToggleAutoRotate}
           onToggleAtlasLabels={() => setShowAtlasLabels((v) => !v)}
+          onToggleTerrainMode={handleToggleTerrainMode}
           onSwitchTo2D={() => setForce2DFallback(true)}
         />
       )}
 
       <MapTooltip
         data={tooltip}
-        records={records}
+        records={shouldAutoRevealRegencies ? [...records, ...regencyRecords] : records}
         vizMode={vizMode}
         colorScaleMode={colorScaleMode}
         activeYear={activeYear}

@@ -8,6 +8,8 @@ import {
   Check,
   Copy,
   Download,
+  FileText,
+  Fingerprint,
   GitCompareArrows,
   Globe2,
   MapPin,
@@ -363,11 +365,30 @@ export function RegionDossierPage() {
                 <span>Buka di 3D Explorer</span>
               </Link>
               <Link
-                to={`/simulator?target=${record.bpsCode}`}
+                to={`/simulator?target=${record.bpsCode}&mode=budget`}
+                data-testid="dossier-budget-sim-btn"
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-violet-500/45 bg-violet-500/12 px-3.5 text-xs font-semibold text-violet-200 transition-colors hover:bg-violet-500/20"
               >
                 <SlidersHorizontal className="h-4 w-4 text-violet-400" />
-                <span>Simulasikan Kebijakan</span>
+                <span>Simulasi Anggaran 5 Tahun</span>
+              </Link>
+              {record.level === 'regency' && (
+                <Link
+                  to={`/studio?tool=twin&region=${record.bpsCode}`}
+                  data-testid="dossier-dna-twin-btn"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#E5E4DF] bg-white px-3.5 text-xs font-semibold text-[#111111] transition-colors hover:border-[#111111]"
+                >
+                  <Fingerprint className="h-4 w-4 text-[#B8652B]" />
+                  <span>Kembaran DNA 8D</span>
+                </Link>
+              )}
+              <Link
+                to={`/studio?tool=brief&region=${record.bpsCode}`}
+                data-testid="dossier-policy-brief-btn"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#E5E4DF] bg-white px-3.5 text-xs font-semibold text-[#111111] transition-colors hover:border-[#111111]"
+              >
+                <FileText className="h-4 w-4 text-[#0F766E]" />
+                <span>Policy Brief 1-Klik</span>
               </Link>
               <Link
                 to={`/play?tab=rapor&code=${record.bpsCode}`}

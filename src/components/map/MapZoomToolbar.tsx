@@ -3,37 +3,51 @@ import {
   Compass,
   Layers,
   Minus,
+  Mountain,
   Orbit,
   Plus,
   Tag,
 } from 'lucide-react';
-import type { CameraViewState } from '../../types/telemetry';
+import type {
+  CameraViewState,
+  GeographicLodTier,
+  MapSurfaceMode,
+} from '../../types/telemetry';
+import { getLodTierLabel } from '../../utils/geographicLod';
 
 interface MapZoomToolbarProps {
   cameraViewState: CameraViewState;
   isAnalyticsLabOpen: boolean;
+  isRegionDrawerOpen?: boolean;
   showAtlasLabels: boolean;
   autoRotateEnabled: boolean;
   isAutoRotating: boolean;
+  mapSurfaceMode?: MapSurfaceMode;
+  lodTier?: GeographicLodTier;
   onZoomBy: (delta: number) => void;
   onTogglePitch3D: () => void;
   onResetCamera: () => void;
   onToggleAutoRotate: () => void;
   onToggleAtlasLabels: () => void;
+  onToggleTerrainMode?: () => void;
   onSwitchTo2D: () => void;
 }
 
 export function MapZoomToolbar({
   cameraViewState,
   isAnalyticsLabOpen,
+  isRegionDrawerOpen = false,
   showAtlasLabels,
   autoRotateEnabled,
   isAutoRotating,
+  mapSurfaceMode = 'auto',
+  lodTier = 'macro',
   onZoomBy,
   onTogglePitch3D,
   onResetCamera,
   onToggleAutoRotate,
   onToggleAtlasLabels,
+  onToggleTerrainMode,
   onSwitchTo2D,
 }: MapZoomToolbarProps) {
   const orbitTitle = isAutoRotating
@@ -44,7 +58,9 @@ export function MapZoomToolbar({
 
   return (
     <div
-      className={`fixed right-3 z-20 flex flex-col items-end gap-2 transition-all duration-200 md:right-4 ${
+      className={`fixed z-20 flex flex-col items-end gap-2 transition-all duration-200 ${
+        isRegionDrawerOpen ? 'right-3 md:right-[412px]' : 'right-3 md:right-4'
+      } ${
         isAnalyticsLabOpen ? 'bottom-[348px] hidden md:flex' : 'bottom-[124px] md:bottom-10'
       }`}
     >
@@ -124,6 +140,33 @@ export function MapZoomToolbar({
         >
           <Tag className="h-4 w-4" />
         </button>
+        {onToggleTerrainMode && (
+          <button
+            type="button"
+            data-testid="toggle-terrain-mode"
+            onClick={onToggleTerrainMode}
+            aria-pressed={mapSurfaceMode === 'terrain'}
+            aria-label={
+              mapSurfaceMode === 'terrain'
+                ? 'Nonaktifkan Topografi 3D & Hillshade'
+                : 'Aktifkan Topografi 3D & Hillshade'
+            }
+            title="Toggle Topografi 3D & Hillshade"
+            className={`relative flex h-11 w-11 items-center justify-center border-b border-[#E5E4DF] transition-colors hover:bg-[#F2F0EB] md:h-9 md:w-9 ${
+              mapSurfaceMode === 'terrain'
+                ? 'bg-[#B8652B]/12 text-[#B8652B]'
+                : 'text-[#52525B] hover:text-[#111111]'
+            }`}
+          >
+            <Mountain className="h-4 w-4" />
+            {mapSurfaceMode === 'terrain' && (
+              <span
+                aria-hidden="true"
+                className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[#B8652B]"
+              />
+            )}
+          </button>
+        )}
         <button
           type="button"
           onClick={onSwitchTo2D}
@@ -146,10 +189,21 @@ export function MapZoomToolbar({
             className="h-1.5 w-1.5 rounded-full bg-[#B8652B]"
           />
         )}
+        <span
+          data-testid="lod-tier-badge"
+          className={`font-semibold tracking-wide ${
+            lodTier !== 'macro' ? 'text-[#B8652B]' : 'text-[#111111]'
+          }`}
+        >
+          {getLodTierLabel(lodTier)}
+        </span>
+        <span aria-hidden="true" className="text-[#A1A1AA]">
+          ·
+        </span>
         <span>
-          {cameraViewState.lat.toFixed(2)}° / {cameraViewState.lng.toFixed(2)}° · Z{' '}
-          {cameraViewState.zoom.toFixed(1)} · P {Math.round(cameraViewState.pitch)}° · B{' '}
-          {Math.round(cameraViewState.bearing)}°
+          {isRegionDrawerOpen
+            ? `Z ${cameraViewState.zoom.toFixed(1)}`
+            : `${cameraViewState.lat.toFixed(2)}° / ${cameraViewState.lng.toFixed(2)}° · Z ${cameraViewState.zoom.toFixed(1)} · P ${Math.round(cameraViewState.pitch)}° · B ${Math.round(cameraViewState.bearing)}°`}
         </span>
       </div>
     </div>

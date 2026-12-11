@@ -5,6 +5,8 @@ import type {
   ColorScaleMode,
   DataLayerHorizon,
   DistributionBinFilter,
+  IslandGroup,
+  MapSurfaceMode,
   QuadrantCode,
   SpatialLevel,
   VizMode,
@@ -24,6 +26,9 @@ export interface MapSlice {
   spatialLevel: SpatialLevel;
   vizMode: VizMode;
   colorScaleMode: ColorScaleMode;
+  mapSurfaceMode: MapSurfaceMode;
+  autoRevealRegencies: boolean;
+  focusedIslandGroup: IslandGroup | null;
   activeYear: number;
   timelineHorizon: DataLayerHorizon;
   primaryMetricId: string;
@@ -47,6 +52,10 @@ export interface MapSlice {
   setSpatialLevel: (level: SpatialLevel) => void;
   setVizMode: (mode: VizMode) => void;
   setColorScaleMode: (mode: ColorScaleMode) => void;
+  setMapSurfaceMode: (mode: MapSurfaceMode) => void;
+  setAutoRevealRegencies: (enabled: boolean) => void;
+  focusIslandGroup: (island: IslandGroup | null) => void;
+  zoomToRegionGeography: (code: string) => void;
   setActiveYear: (year: number) => void;
   setTimelineHorizon: (horizon: DataLayerHorizon) => void;
   setPrimaryMetricId: (id: string) => void;

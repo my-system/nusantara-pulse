@@ -12,6 +12,8 @@ const SimulatorPage = lazy(() => import('../pages/SimulatorPage'));
 const ComparePage = lazy(() => import('../pages/ComparePage'));
 const MethodologyPage = lazy(() => import('../pages/MethodologyPage'));
 const InteractiveHubPage = lazy(() => import('../pages/InteractiveHubPage'));
+const IntelligenceLabPage = lazy(() => import('../pages/IntelligenceLabPage'));
+const InnovationStudioPage = lazy(() => import('../pages/InnovationStudioPage'));
 
 function RouteSkeleton() {
   return (
@@ -97,6 +99,22 @@ export function AppRouter() {
           element={
             <Suspense fallback={<RouteSkeleton />}>
               <InteractiveHubPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="intelligence"
+          element={
+            <Suspense fallback={<RouteSkeleton />}>
+              <IntelligenceLabPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="studio"
+          element={
+            <Suspense fallback={<RouteSkeleton />}>
+              <InnovationStudioPage />
             </Suspense>
           }
         />

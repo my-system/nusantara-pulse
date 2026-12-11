@@ -2,7 +2,7 @@ import type {
   RegionFeatureCollection,
   RegionGeoFeature,
 } from '../data/indonesiaGeo';
-import type { SpatialLevel } from '../types/telemetry';
+import type { IslandGroup, RegionRecord, SpatialLevel } from '../types/telemetry';
 
 export interface AtlasLabel {
   id: string;
@@ -19,6 +19,16 @@ export interface StrategicHubMarker {
   bpsCode: string;
   position: [number, number];
   role: string;
+}
+
+export interface RegencyMapLabel {
+  id: string;
+  bpsCode: string;
+  text: string;
+  position: [number, number];
+  isSelected: boolean;
+  isCity: boolean;
+  priority: number;
 }
 
 /**
@@ -124,3 +134,87 @@ export function buildExtrusionGeo(
     features,
   };
 }
+
+function formatRegencyShortLabel(name: string): string {
+  return name
+    .replace(/^Kabupaten\s+/i, 'Kab. ')
+    .replace(/^Kepulauan\s+/i, 'Kep. ');
+}
+
+/**
+ * Builds up to 24 anti-collision kabupaten/kota labels dynamically at zoom >= 5.8,
+ * prioritizing the selected region, municipalities (Kota), and regions near the viewport center.
+ */
+export function buildRegencyLabelItems(
+  records: readonly RegionRecord[],
+  options: {
+    zoom: number;
+    selectedCode: string | null;
+    provinceCode: string | null;
+    islandGroup: IslandGroup | null;
+    center: [number, number];
+  },
+): RegencyMapLabel[] {
+  if (options.zoom < 5.8) return [];
+
+  const radiusDeg = options.zoom >= 8.2 ? 3.2 : 5.5;
+  const radiusSq = radiusDeg * radiusDeg;
+  const minSpacingDeg = options.zoom >= 8.5 ? 0.24 : options.zoom >= 7.0 ? 0.48 : 0.78;
+  const minSpacingSq = minSpacingDeg * minSpacingDeg;
+  const [cLng, cLat] = options.center;
+
+  const candidates: Array<{ label: RegencyMapLabel; distSq: number }> = [];
+
+  for (const rec of records) {
+    const isSelected = options.selectedCode === rec.bpsCode;
+    const inProvince = Boolean(options.provinceCode && rec.provinceCode === options.provinceCode);
+    const inIsland = Boolean(options.islandGroup && rec.islandGroup === options.islandGroup);
+    const dLng = rec.centroid[0] - cLng;
+    const dLat = rec.centroid[1] - cLat;
+    const distSq = dLng * dLng + dLat * dLat;
+
+    if (!isSelected && distSq > radiusSq && !inProvince) {
+      continue;
+    }
+
+    const isCity = /^Kota\s/i.test(rec.name);
+    let priority = 10;
+    if (isSelected) priority += 100;
+    if (inProvince) priority += 35;
+    if (isCity) priority += 20;
+    if (inIsland) priority += 10;
+    priority -= Math.min(25, Math.sqrt(distSq) * 4);
+
+    candidates.push({
+      distSq,
+      label: {
+        id: `reg-lbl-${rec.bpsCode}`,
+        bpsCode: rec.bpsCode,
+        text: formatRegencyShortLabel(rec.name),
+        position: rec.centroid,
+        isSelected,
+        isCity,
+        priority,
+      },
+    });
+  }
+
+  candidates.sort((a, b) => b.label.priority - a.label.priority);
+
+  const placed: RegencyMapLabel[] = [];
+  for (const cand of candidates) {
+    if (placed.length >= 24) break;
+    if (!cand.label.isSelected) {
+      const collides = placed.some((p) => {
+        const dx = p.position[0] - cand.label.position[0];
+        const dy = p.position[1] - cand.label.position[1];
+        return dx * dx + dy * dy < minSpacingSq;
+      });
+      if (collides) continue;
+    }
+    placed.push(cand.label);
+  }
+
+  return placed;
+}
+

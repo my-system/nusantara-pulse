@@ -1,16 +1,18 @@
 import { useMemo, useState } from 'react';
 import {
   Box,
+  Compass,
   GitBranch,
   Layers,
   Map as MapIcon,
+  Mountain,
   SlidersHorizontal,
   X,
 } from 'lucide-react';
 import { useTelemetryStore } from '../../store/useTelemetryStore';
 import { INDICATORS } from '../../data/indicators';
 import { getRecordsByLevel } from '../../data/indonesiaGeo';
-import type { ArcCategory, VizMode } from '../../types/telemetry';
+import type { ArcCategory, MapSurfaceMode, VizMode } from '../../types/telemetry';
 import { TimelineSlider } from './TimelineSlider';
 
 const VIZ_MODES: {
@@ -42,6 +44,36 @@ const SCALE_MODES: {
   { id: 'colorblind', label: 'Okabe-Ito', hint: 'Ramah buta warna' },
 ];
 
+const SURFACE_MODES: {
+  id: MapSurfaceMode;
+  label: string;
+  shortLabel: string;
+  tooltip: string;
+  icon: typeof Compass;
+}[] = [
+  {
+    id: 'auto',
+    label: 'Auto Geografi',
+    shortLabel: 'Auto Geo',
+    tooltip: 'Jauh: balok 3D makro · Dekat: sungai, jalan & batas daerah',
+    icon: Compass,
+  },
+  {
+    id: 'terrain',
+    label: 'Topografi 3D',
+    shortLabel: 'Topografi',
+    tooltip: 'Aktifkan relief pegunungan 3D nyata & hillshade DEM',
+    icon: Mountain,
+  },
+  {
+    id: 'minimal',
+    label: 'Atlas Minimalis',
+    shortLabel: 'Minimalis',
+    tooltip: 'Kanvas polos bersih tanpa basemap detail',
+    icon: Layers,
+  },
+];
+
 export function ControlDock() {
   const spatialLevel = useTelemetryStore((s) => s.spatialLevel);
   const vizMode = useTelemetryStore((s) => s.vizMode);
@@ -54,6 +86,8 @@ export function ControlDock() {
   const isStoryMode = useTelemetryStore((s) => s.isStoryMode);
   const isShowcaseMode = useTelemetryStore((s) => s.isShowcaseMode);
   const showcaseShowDock = useTelemetryStore((s) => s.showcaseShowDock);
+  const mapSurfaceMode = useTelemetryStore((s) => s.mapSurfaceMode);
+  const autoRevealRegencies = useTelemetryStore((s) => s.autoRevealRegencies);
 
   const setSpatialLevel = useTelemetryStore((s) => s.setSpatialLevel);
   const setVizMode = useTelemetryStore((s) => s.setVizMode);
@@ -63,6 +97,8 @@ export function ControlDock() {
   const setArcCategoryFilter = useTelemetryStore((s) => s.setArcCategoryFilter);
   const setActiveQuadrantFilter = useTelemetryStore((s) => s.setActiveQuadrantFilter);
   const setActiveDistributionBin = useTelemetryStore((s) => s.setActiveDistributionBin);
+  const setMapSurfaceMode = useTelemetryStore((s) => s.setMapSurfaceMode);
+  const setAutoRevealRegencies = useTelemetryStore((s) => s.setAutoRevealRegencies);
 
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -200,6 +236,79 @@ export function ControlDock() {
         </div>
       )}
 
+      {/* Permukaan Geografi (Auto Geografi / Topografi 3D / Atlas Minimalis) */}
+      <div className="border-t border-[#E5E4DF] pt-2">
+        <div className="mb-1 flex items-center justify-between">
+          <span className="text-[11px] font-semibold text-[#111111]">
+            Permukaan Geografi
+          </span>
+          <span className="font-mono text-[9px] text-[#71717A]">
+            {SURFACE_MODES.find((m) => m.id === mapSurfaceMode)?.label}
+          </span>
+        </div>
+        <div
+          role="group"
+          aria-label="Pilih mode permukaan geografi peta"
+          className="grid grid-cols-3 gap-1 rounded-lg border border-[#E5E4DF] bg-[#F7F6F3] p-0.5"
+        >
+          {SURFACE_MODES.map((mode) => {
+            const Icon = mode.icon;
+            const active = mapSurfaceMode === mode.id;
+            return (
+              <button
+                key={mode.id}
+                type="button"
+                data-testid={`surface-mode-${mode.id}`}
+                onClick={() => setMapSurfaceMode(mode.id)}
+                aria-pressed={active}
+                title={mode.tooltip}
+                className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-md px-1 py-1 text-[10px] font-semibold transition-colors md:min-h-[34px] ${
+                  active
+                    ? mode.id === 'terrain'
+                      ? 'bg-[#B8652B] text-white shadow-sm'
+                      : 'bg-[#111111] text-white shadow-sm'
+                    : 'text-[#6B6B73] hover:bg-white hover:text-[#111111]'
+                }`}
+              >
+                <Icon
+                  className={`h-3 w-3 shrink-0 ${
+                    active ? 'text-white' : 'text-[#6B6B73]'
+                  }`}
+                />
+                <span className="leading-none whitespace-nowrap">{mode.shortLabel}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {mapSurfaceMode !== 'minimal' && (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={autoRevealRegencies}
+            data-testid="toggle-auto-reveal-regencies"
+            onClick={() => setAutoRevealRegencies(!autoRevealRegencies)}
+            className="mt-1.5 flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg border border-[#E5E4DF] bg-white px-2.5 py-1.5 text-left transition-colors hover:border-[#111111]/30 md:min-h-[32px]"
+          >
+            <span className="text-[10.5px] font-medium text-[#27272A]">
+              Auto-Reveal Kab/Kota saat Zoom
+            </span>
+            <span
+              aria-hidden="true"
+              className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
+                autoRevealRegencies ? 'bg-[#B8652B]' : 'bg-[#D4D4D8]'
+              }`}
+            >
+              <span
+                className={`inline-block h-3 w-3 transform rounded-full bg-white shadow transition-transform ${
+                  autoRevealRegencies ? 'translate-x-3.5' : 'translate-x-0.5'
+                }`}
+              />
+            </span>
+          </button>
+        )}
+      </div>
+
       {/* Historical vs Projected Timeline Slider */}
       <TimelineSlider />
 
@@ -310,7 +419,7 @@ export function ControlDock() {
         className={`hud-panel fixed top-[70px] z-20 hidden w-[284px] overflow-y-auto overscroll-contain rounded-xl p-2.5 md:left-[calc(var(--rail-offset,0px)+12px)] md:block ${
           isShowcaseMode
             ? 'max-h-[calc(100dvh-224px)]'
-            : 'max-h-[calc(100dvh-348px)]'
+            : 'max-h-[calc(100dvh-410px)]'
         }`}
       >
         {dockContent}
@@ -320,12 +429,13 @@ export function ControlDock() {
       <div className="fixed left-2.5 top-[68px] z-20 md:hidden">
         <button
           type="button"
+          data-testid="mobile-control-dock-toggle"
           onClick={() => setMobileOpen((o) => !o)}
           aria-expanded={mobileOpen}
           aria-label="Buka kontrol peta dan mode visualisasi"
-          className="hud-panel inline-flex min-h-[44px] items-center gap-2 rounded-lg px-3 text-xs font-medium text-slate-100"
+          className="hud-panel inline-flex min-h-[44px] items-center gap-2 rounded-lg px-3 text-xs font-semibold text-[#111111]"
         >
-          <SlidersHorizontal className="h-4 w-4 text-cyan-400" />
+          <SlidersHorizontal className="h-4 w-4 text-[#B8652B]" />
           <span>Kontrol Peta</span>
         </button>
       </div>
@@ -337,21 +447,21 @@ export function ControlDock() {
             type="button"
             aria-label="Tutup panel kontrol"
             onClick={() => setMobileOpen(false)}
-            className="absolute inset-0 bg-slate-950/65 backdrop-blur-[2px]"
+            className="absolute inset-0 bg-[#111111]/45 backdrop-blur-[2px]"
           />
           <aside
             aria-label="Pengaturan Layer dan Metrik Mobile"
             className="hud-panel safe-bottom absolute inset-x-2.5 top-[68px] max-h-[calc(100dvh-84px)] overflow-y-auto overscroll-contain touch-pan-y rounded-xl p-4 shadow-2xl"
           >
-            <div className="mb-3 flex items-center justify-between border-b border-slate-800/80 pb-2">
-              <span className="font-display text-xs font-semibold text-slate-100">
-                Pengaturan Layer & Metrik
+            <div className="mb-3 flex items-center justify-between border-b border-[#E5E4DF] pb-2">
+              <span className="font-display text-xs font-semibold text-[#111111]">
+                Pengaturan Layer &amp; Metrik
               </span>
               <button
                 type="button"
                 onClick={() => setMobileOpen(false)}
                 aria-label="Tutup panel kontrol"
-                className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+                className="flex h-11 w-11 items-center justify-center rounded-lg text-[#52525B] hover:bg-[#F2F0EB] hover:text-[#111111]"
               >
                 <X className="h-4 w-4" />
               </button>

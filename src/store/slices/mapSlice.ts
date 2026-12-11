@@ -17,6 +17,9 @@ export const createMapSlice: StateCreator<TelemetryState, [], [], MapSlice> = (
   spatialLevel: 'province',
   vizMode: 'extrusion',
   colorScaleMode: 'standard',
+  mapSurfaceMode: 'auto',
+  autoRevealRegencies: true,
+  focusedIslandGroup: null,
   activeYear: 2025,
   timelineHorizon: 'historical',
   primaryMetricId: 'pdrb_per_kapita',
@@ -46,6 +49,7 @@ export const createMapSlice: StateCreator<TelemetryState, [], [], MapSlice> = (
       spatialLevel: level,
       selectedRegionCode: null,
       hoveredRegionCode: null,
+      focusedIslandGroup: null,
       activeQuadrantFilter: null,
       activeDistributionBin: null,
       activeLegendTiers: [],
@@ -85,6 +89,81 @@ export const createMapSlice: StateCreator<TelemetryState, [], [], MapSlice> = (
       colorScaleMode: mode,
       activeLegendTiers: [],
       hoveredLegendTier: null,
+    }),
+
+  setMapSurfaceMode: (mode) =>
+    set((state) => {
+      if (mode === 'terrain' && state.cameraViewState.pitch < 38) {
+        return {
+          mapSurfaceMode: mode,
+          cameraViewState: {
+            ...state.cameraViewState,
+            pitch: 48,
+          },
+          cameraTransitionDuration: 850,
+          flyToNonce: state.flyToNonce + 1,
+        };
+      }
+      return { mapSurfaceMode: mode };
+    }),
+
+  setAutoRevealRegencies: (enabled) => set({ autoRevealRegencies: enabled }),
+
+  focusIslandGroup: (island) =>
+    set((state) => {
+      if (!island) {
+        return { focusedIslandGroup: null };
+      }
+      const ISLAND_CAMERAS: Record<string, { lng: number; lat: number; zoom: number }> = {
+        Sumatera: { lng: 101.2, lat: -0.2, zoom: 5.9 },
+        Jawa: { lng: 110.2, lat: -7.2, zoom: 6.7 },
+        'Bali-Nusra': { lng: 119.5, lat: -8.8, zoom: 6.4 },
+        Kalimantan: { lng: 114.6, lat: 0.2, zoom: 6.0 },
+        Sulawesi: { lng: 121.0, lat: -1.8, zoom: 6.2 },
+        'Maluku-Papua': { lng: 134.5, lat: -3.5, zoom: 5.8 },
+      };
+      const target = ISLAND_CAMERAS[island];
+      return {
+        focusedIslandGroup: island,
+        cameraViewState: target
+          ? {
+              ...state.cameraViewState,
+              lng: target.lng,
+              lat: target.lat,
+              zoom: target.zoom,
+              pitch: state.vizMode === 'choropleth' ? 0 : 42,
+            }
+          : state.cameraViewState,
+        cameraTransitionDuration: 1050,
+        flyToNonce: state.flyToNonce + 1,
+      };
+    }),
+
+  zoomToRegionGeography: (code) =>
+    set((state) => {
+      const rec = findRecordByCode(code, state.spatialLevel);
+      if (!rec) return state;
+      const needsLevelSwitch = rec.level !== state.spatialLevel;
+      const nextCompare = needsLevelSwitch
+        ? rec.level === 'province'
+          ? ['3100', '7200', '9500']
+          : ['3171', '7206', '7271']
+        : state.compareRegionCodes;
+      return {
+        spatialLevel: rec.level,
+        selectedRegionCode: rec.bpsCode,
+        focusedIslandGroup: rec.islandGroup,
+        compareRegionCodes: nextCompare,
+        cameraViewState: {
+          ...state.cameraViewState,
+          lng: rec.centroid[0],
+          lat: rec.centroid[1],
+          zoom: rec.level === 'regency' ? 8.8 : 6.4,
+          pitch: state.vizMode === 'choropleth' ? 0 : 42,
+        },
+        cameraTransitionDuration: 1150,
+        flyToNonce: state.flyToNonce + 1,
+      };
     }),
 
   setActiveYear: (year) => {
@@ -128,7 +207,7 @@ export const createMapSlice: StateCreator<TelemetryState, [], [], MapSlice> = (
   selectRegion: (code, shouldFlyTo = false) =>
     set((state) => {
       if (!code) {
-        return { selectedRegionCode: null };
+        return { selectedRegionCode: null, focusedIslandGroup: null };
       }
       const rec = findRecordByCode(code, state.spatialLevel);
       if (!rec) return { selectedRegionCode: code };
@@ -141,17 +220,27 @@ export const createMapSlice: StateCreator<TelemetryState, [], [], MapSlice> = (
         : state.compareRegionCodes;
 
       if (shouldFlyTo) {
+        const geographicZoom =
+          state.mapSurfaceMode === 'minimal'
+            ? rec.level === 'regency'
+              ? 7.6
+              : 6.0
+            : rec.level === 'regency'
+              ? 8.5
+              : 6.3;
         return {
           spatialLevel: rec.level,
           selectedRegionCode: rec.bpsCode,
+          focusedIslandGroup: rec.islandGroup,
           compareRegionCodes: nextCompare,
           cameraViewState: {
             ...state.cameraViewState,
             lng: rec.centroid[0],
             lat: rec.centroid[1],
-            zoom: rec.level === 'regency' ? 7.6 : 6.0,
-            pitch: state.vizMode === 'choropleth' ? 0 : 48,
+            zoom: geographicZoom,
+            pitch: state.vizMode === 'choropleth' ? 0 : 44,
           },
+          cameraTransitionDuration: 1100,
           flyToNonce: state.flyToNonce + 1,
         };
       }
@@ -159,6 +248,7 @@ export const createMapSlice: StateCreator<TelemetryState, [], [], MapSlice> = (
       return {
         spatialLevel: rec.level,
         selectedRegionCode: rec.bpsCode,
+        focusedIslandGroup: rec.islandGroup,
         compareRegionCodes: nextCompare,
       };
     }),
@@ -222,6 +312,7 @@ export const createMapSlice: StateCreator<TelemetryState, [], [], MapSlice> = (
 
   resetCamera: () =>
     set((state) => ({
+      focusedIslandGroup: null,
       cameraViewState: {
         ...INDONESIA_DEFAULT_CAMERA,
         pitch:

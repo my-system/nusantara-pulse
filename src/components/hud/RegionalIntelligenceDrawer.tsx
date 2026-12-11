@@ -52,7 +52,7 @@ export function RegionalIntelligenceDrawer() {
   const isShowcaseMode = useTelemetryStore((s) => s.isShowcaseMode);
 
   const selectRegion = useTelemetryStore((s) => s.selectRegion);
-  const flyToCamera = useTelemetryStore((s) => s.flyToCamera);
+  const zoomToRegionGeography = useTelemetryStore((s) => s.zoomToRegionGeography);
   const toggleCompareRegion = useTelemetryStore((s) => s.toggleCompareRegion);
   const navigate = useNavigate();
   const setAnalyticsLabOpen = useTelemetryStore((s) => s.setAnalyticsLabOpen);
@@ -578,18 +578,12 @@ export function RegionalIntelligenceDrawer() {
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
-            onClick={() =>
-              flyToCamera({
-                lng: record.centroid[0],
-                lat: record.centroid[1],
-                zoom: record.level === 'regency' ? 7.8 : 6.2,
-                pitch: 50,
-              })
-            }
-            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-[#E5E4DF] bg-white px-3 text-xs font-semibold text-[#111111] transition-colors hover:border-[#111111]/40 hover:bg-[#F7F6F3]"
+            data-testid="drawer-zoom-geography-btn"
+            onClick={() => zoomToRegionGeography(record.bpsCode)}
+            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-[#E5E4DF] bg-white px-3 text-xs font-semibold text-[#111111] transition-colors hover:border-[#B8652B]/60 hover:bg-[#F7F6F3]"
           >
-            <Crosshair className="h-3.5 w-3.5" />
-            Fokus Kamera
+            <Crosshair className="h-3.5 w-3.5 text-[#B8652B]" />
+            Zoom Geografi
           </button>
 
           <button

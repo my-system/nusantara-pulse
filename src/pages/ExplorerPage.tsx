@@ -1,5 +1,6 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
+import { ArrowLeft, Route, X } from 'lucide-react';
 import { MapCanvas3D } from '../components/map/MapCanvas3D';
 import { InteractiveMapLegend } from '../components/map/InteractiveMapLegend';
 import { TopTelemetryBar } from '../components/hud/TopTelemetryBar';
@@ -7,6 +8,13 @@ import { ControlDock } from '../components/hud/ControlDock';
 import { useTelemetryStore } from '../store/useTelemetryStore';
 import { parseExplorerSearchParams } from '../utils/urlState';
 import { getIndicator } from '../data/indicators';
+import { REGENCIES_DATA } from '../data/regenciesSeed';
+import {
+  CORRIDOR_INFRA_META,
+  simulateCustomCorridor,
+  type CorridorInfraType,
+} from '../engine/corridorSandboxEngine';
+import type { ArcCategory, ConnectivityArc } from '../types/telemetry';
 import { renderFallbackMapDataUrl } from '../utils/studioExport';
 import { ExportStudioModal } from '../components/ui/ExportStudioModal';
 
@@ -33,9 +41,23 @@ const MethodologyModal = lazy(() =>
   })),
 );
 
+const VALID_CORRIDOR_INFRA = new Set<CorridorInfraType>([
+  'hilirisasi',
+  'tol-laut',
+  'serat-optik',
+  'jembatan-logistik',
+]);
+
+function mapCorridorInfraToArcCategory(infra: CorridorInfraType): ArcCategory {
+  if (infra === 'tol-laut') return 'maritim';
+  if (infra === 'hilirisasi') return 'energi';
+  return 'logistik';
+}
+
 export function ExplorerPage() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const appliedQueryRef = useRef<string | null>(null);
+  const appliedCorridorRef = useRef<string | null>(null);
   const mapCaptureRef = useRef<(() => string) | null>(null);
 
   const [exportModalOpen, setExportModalOpen] = useState(false);
@@ -54,7 +76,53 @@ export function ExplorerPage() {
   const setPrimaryMetricId = useTelemetryStore((s) => s.setPrimaryMetricId);
   const setSecondaryMetricId = useTelemetryStore((s) => s.setSecondaryMetricId);
   const selectRegion = useTelemetryStore((s) => s.selectRegion);
+  const flyToCamera = useTelemetryStore((s) => s.flyToCamera);
   const startShowcaseMode = useTelemetryStore((s) => s.startShowcaseMode);
+
+  // Parse optional custom corridor from Corridor Sandbox (?corridorFrom=7206&corridorTo=7371&corridorInfra=hilirisasi)
+  const corridorFrom = searchParams.get('corridorFrom');
+  const corridorTo = searchParams.get('corridorTo');
+  const rawCorridorInfra = searchParams.get('corridorInfra');
+  const corridorInfra: CorridorInfraType =
+    rawCorridorInfra && VALID_CORRIDOR_INFRA.has(rawCorridorInfra as CorridorInfraType)
+      ? (rawCorridorInfra as CorridorInfraType)
+      : 'hilirisasi';
+
+  const customCorridor = useMemo(() => {
+    if (!corridorFrom || !corridorTo || corridorFrom === corridorTo) return null;
+    const sim = simulateCustomCorridor(
+      REGENCIES_DATA,
+      {
+        id: `custom-${corridorFrom}-${corridorTo}-${corridorInfra}`,
+        originCode: corridorFrom,
+        destCode: corridorTo,
+        infraType: corridorInfra,
+      },
+      2025,
+    );
+    if (!sim) return null;
+    const arc: ConnectivityArc = {
+      id: `custom-corridor-${corridorFrom}-${corridorTo}`,
+      originCode: sim.origin.bpsCode,
+      destCode: sim.destination.bpsCode,
+      originName: sim.origin.name,
+      destName: sim.destination.name,
+      originCoords: sim.origin.centroid,
+      destCoords: sim.destination.centroid,
+      volume: 165,
+      category: mapCorridorInfraToArcCategory(corridorInfra),
+      label: `Koridor Kustom: ${sim.origin.name} ↔ ${sim.destination.name} (${CORRIDOR_INFRA_META[corridorInfra].shortLabel})`,
+    };
+    return { sim, arc, infra: corridorInfra };
+  }, [corridorFrom, corridorTo, corridorInfra]);
+
+  const handleDismissCustomCorridor = useCallback(() => {
+    const next = new URLSearchParams(searchParams);
+    next.delete('corridorFrom');
+    next.delete('corridorTo');
+    next.delete('corridorInfra');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   const handleRegisterCapture = useCallback((fn: () => string) => {
     mapCaptureRef.current = fn;
@@ -104,6 +172,35 @@ export function ExplorerPage() {
     startShowcaseMode,
   ]);
 
+  // Smoothly frame custom corridor in 3D Flow mode when launched from Corridor Sandbox
+  useEffect(() => {
+    if (!customCorridor) {
+      appliedCorridorRef.current = null;
+      return;
+    }
+    const key = customCorridor.arc.id;
+    if (appliedCorridorRef.current === key) return;
+    appliedCorridorRef.current = key;
+
+    setVizMode('flow');
+    setSpatialLevel('regency');
+
+    const [lng1, lat1] = customCorridor.arc.originCoords;
+    const [lng2, lat2] = customCorridor.arc.destCoords;
+    const midLng = (lng1 + lng2) / 2;
+    const midLat = (lat1 + lat2) / 2;
+    const spanDeg = Math.hypot(lng2 - lng1, lat2 - lat1);
+    const zoom = spanDeg > 16 ? 4.3 : spanDeg > 9 ? 5.1 : spanDeg > 4 ? 6.0 : 6.8;
+
+    flyToCamera({
+      lng: Number(midLng.toFixed(3)),
+      lat: Number(midLat.toFixed(3)),
+      zoom,
+      pitch: 48,
+      bearing: -8,
+    });
+  }, [customCorridor, setVizMode, setSpatialLevel, flyToCamera]);
+
   const activeIndicator = getIndicator(primaryMetricId);
 
   return (
@@ -112,12 +209,61 @@ export function ExplorerPage() {
       className="editorial-workspace relative h-[100dvh] w-full overflow-hidden bg-[#F2EFE9]"
     >
       {/* Full-viewport 3D Geospatial Canvas (WebGL2 mounted EXCLUSIVELY on /explorer) */}
-      <MapCanvas3D onRegisterCapture={handleRegisterCapture} />
+      <MapCanvas3D
+        onRegisterCapture={handleRegisterCapture}
+        customCorridorArc={customCorridor?.arc ?? null}
+      />
 
       {/* Always-ready Primary HUD */}
       <TopTelemetryBar onExportMap={handleExportMap} />
       <ControlDock />
       <InteractiveMapLegend />
+
+      {/* Active Custom Corridor Banner (launched from Corridor Sandbox) */}
+      {customCorridor && (
+        <aside
+          data-testid="explorer-custom-corridor-banner"
+          aria-label="Koridor kustom aktif di Peta 3D"
+          className="pointer-events-auto fixed left-1/2 top-[76px] z-30 flex w-[min(92vw,580px)] -translate-x-1/2 flex-wrap items-center justify-between gap-3 rounded-xl border border-[#111111]/15 bg-white/95 px-4 py-2.5 text-[#111111] shadow-[0_12px_32px_rgba(17,17,17,0.14)] backdrop-blur-md"
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#B8652B] text-white">
+              <Route className="h-4 w-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#B8652B]">
+                Koridor Kustom 3D · {CORRIDOR_INFRA_META[customCorridor.infra].shortLabel}
+              </div>
+              <div className="truncate text-xs font-bold text-[#111111]">
+                {customCorridor.sim.origin.name} ↔ {customCorridor.sim.destination.name}
+              </div>
+              <div className="font-mono text-[10.5px] text-[#52525B] tabular-nums">
+                {customCorridor.sim.effectiveRouteKm.toLocaleString('id-ID')} km · Capex Rp{' '}
+                {customCorridor.sim.estimatedCapexTrillionRp.toFixed(1)} T · BCR{' '}
+                {customCorridor.sim.benefitCostRatio.toFixed(2)}×
+              </div>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Link
+              to={`/studio?tool=corridor&from=${customCorridor.arc.originCode}&to=${customCorridor.arc.destCode}&infra=${customCorridor.infra}`}
+              className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-lg border border-[#DCDAD3] bg-[#FAF9F6] px-2.5 text-[11px] font-semibold text-[#111111] transition-colors hover:border-[#111111] hover:bg-white"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>Kembali ke Sandbox</span>
+            </Link>
+            <button
+              type="button"
+              onClick={handleDismissCustomCorridor}
+              aria-label="Tutup koridor kustom"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E5E4DF] bg-white text-[#52525B] transition-colors hover:border-[#111111] hover:text-[#111111]"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </aside>
+      )}
 
       {/* Code-split Secondary Analytical & Presentation Modules */}
       <Suspense fallback={null}>
